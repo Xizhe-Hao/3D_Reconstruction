@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>海绵压痕动态重建</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--fg:#e6e8ec;--mut:#8b93a3;--acc:#4ea1ff;--load:#ff8a4c;--ind:#4ea1ff;--dent:#38c793;--tac:#c792ea}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+#app{display:grid;grid-template-columns:1fr 430px 360px;grid-template-rows:1fr auto;height:100%}
+#view{position:relative;min-height:0}#view canvas{display:block}
+#vids{grid-row:1/3;grid-column:2;background:#12151b;border-left:1px solid var(--line);overflow:auto;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.vc{position:relative;cursor:zoom-in}.vc.big{grid-column:1/3;cursor:zoom-out}.vc video{width:100%;display:block;border-radius:5px;background:#000}
+.vc span{position:absolute;left:4px;top:4px;background:#000b;padding:1px 6px;border-radius:4px;font-size:11px;border-left:3px solid var(--c)}
+#vids h2{grid-column:1/3;margin:0}
+#side{grid-row:1/3;grid-column:3;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px 14px}
+#bar{grid-column:1;background:var(--panel);border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:15px;margin:0 0 2px}h2{font-size:12px;color:var(--mut);font-weight:600;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-variant-numeric:tabular-nums}.kv b{font-weight:600}
+button,select{background:#222733;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}input[type=range]{accent-color:var(--acc)}#slider{flex:1;min-width:200px}
+#fr{font-variant-numeric:tabular-nums;min-width:170px}
+canvas.chart{width:100%;display:block;background:#12151b;border:1px solid var(--line);border-radius:6px;cursor:crosshair}
+.legend{display:flex;gap:10px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:4px}.legend i{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+#tacgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:200px}#tacgrid div{aspect-ratio:1;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-variant-numeric:tabular-nums}
+#hud{position:absolute;left:10px;top:10px;background:#000a;padding:6px 9px;border-radius:6px;font-size:12px;pointer-events:none}
+#cbar{position:absolute;left:10px;bottom:10px;background:#000a;padding:6px 9px;border-radius:6px;font-size:11px}
+#cbar canvas{display:block;width:180px;height:10px;margin:3px 0}
+.note{color:var(--mut);font-size:12px}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--mut)}
+</style></head><body>
+<div id="app">
+ <div id="view"><div id="loading">加载数据…</div><div id="hud"></div>
+  <div id="cbar"><span id="cbtitle">下沉量 (mm)</span><canvas id="cb" width="180" height="10"></canvas><div style="display:flex;justify-content:space-between"><span id="cbmin">0</span><span id="cbmax">20</span></div></div></div>
+ <div id="vids"><h2>各视角原视频（与 3D 同步，点击放大）</h2>
+  <div class="vc" style="--c:#ffb84c"><video id="v_cam0" data-src="video/cam0.mp4" muted playsinline preload="auto"></video><span>RGB cam 0</span></div>
+  <div class="vc" style="--c:#c792ea"><video id="v_cam1" data-src="video/cam1.mp4" muted playsinline preload="auto"></video><span>RGB cam 1</span></div>
+  <div class="vc" style="--c:#e6e05a"><video id="v_cam2" data-src="video/cam2.mp4" muted playsinline preload="auto"></video><span>RGB cam 2</span></div>
+  <div class="vc" style="--c:#666"><video id="v_cam3" data-src="video/cam3.mp4" muted playsinline preload="auto"></video><span>RGB cam 3（未用）</span></div>
+  <div class="vc" style="--c:#4ea1ff"><video id="v_d754" data-src="video/d405_754.mp4" muted playsinline preload="auto"></video><span>D405-754</span></div>
+  <div class="vc" style="--c:#38c793"><video id="v_d845" data-src="video/d405_845.mp4" muted playsinline preload="auto"></video><span>D405-845</span></div>
+ </div>
+ <script>if(!new URLSearchParams(location.search).get('novid'))document.querySelectorAll('#vids video').forEach(v=>v.src=v.dataset.src);</script>
+ <div id="side">
+  <h1>海绵压痕 · 时序表面重建</h1>
+  <div class="note">pilot02 · 2140 帧 @ 6 Hz · D405-754 + D405-845 + RGB 0/1/2 (DA3) · 压头底面 = 测力计行程</div>
+  <h2>当前帧</h2>
+  <div class="kv" id="kv"></div>
+  <h2>力 / 压痕 / 表面下沉 / 触觉</h2>
+  <canvas class="chart" id="ts" height="170"></canvas>
+  <div class="legend"><span><i style="background:var(--load)"></i>载荷 N</span><span><i style="background:var(--ind)"></i>压痕 mm</span><span><i style="background:var(--dent)"></i>压头边缘下沉 mm</span><span><i style="background:var(--tac)"></i>触觉响应 /100</span></div>
+  <h2>穿过压头中心的剖面 (x 方向)</h2>
+  <canvas class="chart" id="prof" height="140"></canvas>
+  <div class="legend"><span><i style="background:#666"></i>静止</span><span><i style="background:var(--dent)"></i>当前</span><span><i style="background:#ddd"></i>压头底面</span></div>
+  <h2>4×4 触觉阵列 (基线 − ADC)</h2>
+  <div id="tacgrid"></div>
+  <h2>显示</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   <label>着色 <select id="cmode"><option value="disp">下沉量</option><option value="tex">纹理</option><option value="src">数据来源</option><option value="h">高度</option></select></label>
+   <label>z 放大 <input type="range" id="zex" min="1" max="4" step="0.5" value="1.5"> <span id="zexv">1.5×</span></label>
+   <label><input type="checkbox" id="showpunch" checked> 压头</label>
+   <label title="RGB(DA3) 与插值区域没有深度相机直接观测，可信度低"><input type="checkbox" id="fade" checked> 灰化非深度相机区域</label>
+  </div>
+  <div class="legend" id="srcleg" style="display:none"></div><div class="note" id="srcshare" style="display:none"></div>
+  <h2>说明</h2>
+  <div class="note" id="notes"></div>
+ </div>
+ <div id="bar">
+  <button id="play">▶ 播放</button>
+  <select id="speed"><option value="1">1× (6 fps)</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
+  <button id="prev">◀</button><button id="next">▶</button>
+  <input type="range" id="slider" min="0" max="2139" value="0">
+  <span id="fr"></span>
+  <select id="jump"></select>
+ </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+const [meta,hbuf,sbuf]=await Promise.all([fetch('meta.json').then(r=>r.json()),fetch('heights.bin').then(r=>r.arrayBuffer()),fetch('source.bin').then(r=>r.arrayBuffer())]);
+const H=new Int16Array(hbuf),SRC=new Uint8Array(sbuf);const {nx,ny,n_frames:T,cell_mm:S,x0,y0}=meta;const N=nx*ny;const F=meta.frame;
+$('loading').remove();
+const rest=Float32Array.from(meta.rest,v=>v==null?NaN:v);
+// three scene
+const view=$('view');const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(devicePixelRatio);view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0f1115);
+const cam=new THREE.PerspectiveCamera(40,1,1,5000);
+const cx=x0+(nx-1)*S/2,cy=y0+(ny-1)*S/2;
+cam.up.set(0,0,1);cam.position.set(cx+40,cy-230,170);
+const ctl=new OrbitControls(cam,renderer.domElement);ctl.target.set(cx,cy,-5);ctl.update();
+scene.add(new THREE.AmbientLight(0xffffff,0.55));const dl=new THREE.DirectionalLight(0xffffff,1.0);dl.position.set(80,-120,300);scene.add(dl);
+const geo=new THREE.BufferGeometry();const pos=new Float32Array(N*3),col=new Float32Array(N*3),uv=new Float32Array(N*2);
+for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;pos[3*k]=x0+i*S;pos[3*k+1]=y0+j*S;uv[2*k]=(i+.5)/nx;uv[2*k+1]=1-(j+.5)/ny;}
+// texture image rows go +y down in file? texture row 0 = y0 (lowest y) -> flip
+for(let k=0;k<N;k++)uv[2*k+1]=1-uv[2*k+1];
+const idx=[];for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx.push(a,b,d,a,d,c);}
+geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+const baseIdx=Uint32Array.from(idx);geo.setIndex(new THREE.BufferAttribute(baseIdx.slice(),1));
+const tex=new THREE.TextureLoader().load('texture.jpg');tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;
+const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.85,metalness:0});
+const mesh=new THREE.Mesh(geo,mat);scene.add(mesh);
+const grid=new THREE.GridHelper(300,30,0x333944,0x22262e);grid.rotation.x=Math.PI/2;grid.position.set(cx,cy,-40);scene.add(grid);
+const P=meta.punch;const pw=P.x1-P.x0,pl=P.y1-P.y0,ph=P.height;
+const punch=new THREE.Mesh(new THREE.BoxGeometry(pw,pl,ph),new THREE.MeshStandardMaterial({color:0x30343c,transparent:true,opacity:.55,roughness:.6}));
+const pe=new THREE.LineSegments(new THREE.EdgesGeometry(punch.geometry),new THREE.LineBasicMaterial({color:0xdddddd}));punch.add(pe);scene.add(punch);
+function resize(){const r=view.getBoundingClientRect();renderer.setSize(r.width,r.height);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+addEventListener('resize',()=>{resize();drawTS();drawProf();});resize();
+// colormaps
+function turbo(t){t=Math.min(1,Math.max(0,t));const r=0.13572138+t*(4.6153926+t*(-42.66032258+t*(132.13108234+t*(-152.94239396+t*59.28637943))));const g=0.09140261+t*(2.19418839+t*(4.84296658+t*(-14.18503333+t*(4.27729857+t*2.82956604))));const b=0.1066733+t*(12.64194608+t*(-60.58204836+t*(110.36276771+t*(-89.90310912+t*27.34824973))));return [r,g,b].map(v=>Math.min(1,Math.max(0,v)));}
+function magma(t){t=Math.min(1,Math.max(0,t));const s=[[0,0,.016],[.23,.06,.44],[.55,.16,.51],[.87,.29,.41],[.99,.57,.36],[.99,.99,.75]];const x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;return s[i].map((v,k)=>v+(s[i+1][k]-v)*f);}
+const SRCDEF={1:['#4ea1ff','D405-754'],2:['#38c793','D405-845'],3:['#7fe3e0','D405 754+845'],4:['#ff5c7a','压头底面'],5:['#888888','插值'],6:['#ffb84c','RGB cam 0'],7:['#c792ea','RGB cam 1'],8:['#e6e05a','RGB cam 2']};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);const SC={};for(const k in SRCDEF)SC[k]=hex(SRCDEF[k][0]);
+$('srcleg').innerHTML=Object.values(SRCDEF).map(([c,n])=>`<span><i style="background:${c};height:10px"></i>${n}</span>`).join('');
+let cmode='disp',zex=1.5,cur=0,playing=false,fade=true;
+const cb=$('cb').getContext('2d');function drawCB(){for(let x=0;x<180;x++){const c=cmode==='h'?turbo(x/179):magma(x/179);cb.fillStyle=`rgb(${c.map(v=>v*255|0)})`;cb.fillRect(x,0,1,10);}
+ $('cbar').style.display=(cmode==='disp'||cmode==='h')?'':'none';$('cbtitle').textContent=cmode==='h'?'高度 z (mm)':'相对静止的下沉量 (mm)';$('cbmin').textContent=cmode==='h'?'-25':'0';$('cbmax').textContent=cmode==='h'?'5':'20';$('srcleg').style.display=$('srcshare').style.display=cmode==='src'?'':'none';}
+function setFrame(t){cur=Math.max(0,Math.min(T-1,t|0));const off=cur*N;const ind=[];
+ for(let k=0;k<N;k++){const q=H[off+k];const ok=q!==-32768;const z=ok?q*0.1:NaN;pos[3*k+2]=ok?z*zex:-40;
+  let c;if(!ok)c=[0,0,0];else if(cmode==='disp'){const d=(isNaN(rest[k])?0:rest[k])-z;c=magma(d/20);}else if(cmode==='h')c=turbo((z+25)/30);else if(cmode==='src')c=SC[SRC[off+k]]||[.2,.2,.2];else c=[1,1,1];
+  if(fade&&cmode!=='src'&&ok&&SRC[off+k]>=5){const g=.32;c=[c[0]*.35+g*.65,c[1]*.35+g*.65,c[2]*.35+g*.65];}
+  col[3*k]=c[0];col[3*k+1]=c[1];col[3*k+2]=c[2];}
+ // drop triangles touching nodata
+ let m=0;for(let a=0;a<baseIdx.length;a+=3){const i0=baseIdx[a],i1=baseIdx[a+1],i2=baseIdx[a+2];if(H[off+i0]!==-32768&&H[off+i1]!==-32768&&H[off+i2]!==-32768){geo.index.array[m++]=i0;geo.index.array[m++]=i1;geo.index.array[m++]=i2;}}
+ geo.setDrawRange(0,m);geo.index.needsUpdate=true;geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
+ mat.map=cmode==='tex'?tex:null;mat.needsUpdate=true;
+ const b=F.bottom[cur];punch.position.set((P.x0+P.x1)/2,(P.y0+P.y1)/2,(b??10)*zex+ph/2);punch.scale.z=1;
+ if(cmode==='src'){const cnt={};let n=0;for(let k=0;k<N;k++){const v=SRC[off+k];if(v){cnt[v]=(cnt[v]||0)+1;n++;}}$('srcshare').textContent='本帧占比：'+Object.keys(SRCDEF).filter(k=>cnt[k]).map(k=>`${SRCDEF[k][1]} ${(100*cnt[k]/n).toFixed(1)}%`).join(' · ');}
+ syncVideos();$('slider').value=cur;updatePanel();drawTS();drawProf();}
+const VIDS=[...document.querySelectorAll('#vids video')];
+function syncVideos(){const t=(cur+0.5)/6;for(const v of VIDS){if(v.readyState<1){v.dataset.want=t;continue;}if(v.seeking){v.dataset.want=t;continue;}if(Math.abs(v.currentTime-t)>0.05)v.currentTime=t;}}
+for(const v of VIDS){v.addEventListener('seeked',()=>{const w=+v.dataset.want;if(w&&Math.abs(v.currentTime-w)>0.05){v.dataset.want='';v.currentTime=w;}});v.addEventListener('loadedmetadata',()=>{v.currentTime=(cur+0.5)/6;});v.parentElement.onclick=()=>v.parentElement.classList.toggle('big');}
+const fmt=(v,d=1)=>v==null?'—':v.toFixed(d);
+const phaseZh={free:'空闲',loading:'加载',hold:'保持',unloading:'卸载','':'—'};
+function updatePanel(){const t=cur;$('fr').textContent=`帧 ${t} / ${T-1} · ${fmt(F.t[t],2)} s`;
+ $('kv').innerHTML=`<span>按压</span><b>${F.press[t]||'—'} · ${phaseZh[F.phase[t]]??F.phase[t]}</b><span>载荷</span><b>${fmt(F.load[t],2)} N</b><span>压痕 (测力计)</span><b>${fmt(F.indentation[t],2)} mm</b><span>压头底面 z</span><b>${fmt(F.bottom[t],1)} mm</b><span>压头边缘表面下沉</span><b>${fmt(F.vis_dent[t],1)} mm</b><span>凹陷体积</span><b>${fmt(F.dent_volume[t],2)} cm³</b><span>触觉响应</span><b>${fmt(F.tactile_response[t],0)}</b>`;
+ $('hud').textContent=`帧 ${t} · ${fmt(F.load[t],1)} N · 压痕 ${fmt(F.indentation[t],1)} mm`;
+ const tc=meta.tactile[t];$('tacgrid').innerHTML=tc.map((v,i)=>{const c=magma(Math.min(1,v/450));return `<div title="${meta.pads[i]}" style="background:rgb(${c.map(x=>x*255|0)});color:${v>250?'#000':'#ddd'}">${v}</div>`}).join('');}
+// time-series chart
+const ts=$('ts');const series=[['load',1,'--load',25],['indentation',1,'--ind',25],['vis_dent',1,'--dent',25],['tactile_response',0.01,'--tac',25]];
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v);}
+let tsCache=null;
+function drawTS(){const w=ts.clientWidth,h=ts.height;if(ts.width!==w*devicePixelRatio){ts.width=w*devicePixelRatio;ts.height=170*devicePixelRatio;tsCache=null;}
+ const g=ts.getContext('2d');const W=ts.width,Hh=ts.height,pad=6*devicePixelRatio;
+ if(!tsCache){g.clearRect(0,0,W,Hh);g.strokeStyle='#2a2f3a';g.lineWidth=1;for(let y=0;y<=25;y+=5){const yy=Hh-pad-(y/25)*(Hh-2*pad);g.beginPath();g.moveTo(0,yy);g.lineTo(W,yy);g.stroke();g.fillStyle='#6b7280';g.font=`${10*devicePixelRatio}px sans-serif`;g.fillText(y,2,yy-2);}
+  for(const [k,s,c,mx] of series){g.strokeStyle=css(c);g.lineWidth=1.3*devicePixelRatio;g.beginPath();let pen=false;for(let t=0;t<T;t++){const v=F[k][t];if(v==null){pen=false;continue;}const x=t/(T-1)*W,y=Hh-pad-(Math.min(v*s,mx)/mx)*(Hh-2*pad);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true;}g.stroke();}
+  tsCache=g.getImageData(0,0,W,Hh);}
+ g.putImageData(tsCache,0,0);const x=cur/(T-1)*W;g.strokeStyle='#fff';g.lineWidth=1*devicePixelRatio;g.beginPath();g.moveTo(x,0);g.lineTo(x,Hh);g.stroke();}
+ts.addEventListener('pointerdown',e=>{const f=e=>{const r=ts.getBoundingClientRect();setFrame(Math.round((e.clientX-r.left)/r.width*(T-1)));};f(e);const mv=e=>f(e);ts.addEventListener('pointermove',mv);addEventListener('pointerup',()=>ts.removeEventListener('pointermove',mv),{once:true});});
+// profile along x through punch centre row
+const prof=$('prof');const jy=Math.round(((P.y0+P.y1)/2-y0)/S);const jrow=Math.max(0,Math.min(ny-1,Math.round((-30-y0)/S)));
+function drawProf(){const w=prof.clientWidth;if(prof.width!==w*devicePixelRatio){prof.width=w*devicePixelRatio;prof.height=140*devicePixelRatio;}
+ const g=prof.getContext('2d'),W=prof.width,Hh=prof.height;g.clearRect(0,0,W,Hh);const zmin=-30,zmax=12;const X=i=>i/(nx-1)*W,Y=z=>Hh-(z-zmin)/(zmax-zmin)*Hh;
+ g.strokeStyle='#2a2f3a';for(let z=-30;z<=10;z+=10){g.beginPath();g.moveTo(0,Y(z));g.lineTo(W,Y(z));g.stroke();g.fillStyle='#6b7280';g.font=`${10*devicePixelRatio}px sans-serif`;g.fillText(z,2,Y(z)-2);}
+ const line=(get,c)=>{g.strokeStyle=c;g.lineWidth=1.5*devicePixelRatio;g.beginPath();let pen=false;for(let i=0;i<nx;i++){const z=get(i);if(z==null||isNaN(z)){pen=false;continue;}pen?g.lineTo(X(i),Y(z)):g.moveTo(X(i),Y(z));pen=true;}g.stroke();};
+ const row=jrow;line(i=>rest[row*nx+i],'#666');line(i=>{const q=H[cur*N+row*nx+i];return q===-32768?null:q*.1},css('--dent'));
+ const b=F.bottom[cur];if(b!=null){const i0=(P.x0-x0)/S,i1=(P.x1-x0)/S;g.fillStyle='#dddddd55';g.fillRect(X(i0),0,X(i1)-X(i0),Y(b));g.strokeStyle='#ddd';g.beginPath();g.moveTo(X(i0),Y(b));g.lineTo(X(i1),Y(b));g.stroke();}
+ g.fillStyle='#8b93a3';g.fillText(`y = ${(y0+row*S).toFixed(0)} mm`,W-90*devicePixelRatio,12*devicePixelRatio);}
+// controls
+$('slider').max=T-1;$('slider').oninput=e=>setFrame(+e.target.value);
+$('prev').onclick=()=>setFrame(cur-1);$('next').onclick=()=>setFrame(cur+1);
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'⏸ 暂停':'▶ 播放';};
+$('cmode').onchange=e=>{cmode=e.target.value;drawCB();setFrame(cur);};
+$('zex').oninput=e=>{zex=+e.target.value;$('zexv').textContent=zex+'×';setFrame(cur);};
+$('showpunch').onchange=e=>{punch.visible=e.target.checked;};
+$('fade').onchange=e=>{fade=e.target.checked;setFrame(cur);};
+const jp=$('jump');jp.innerHTML='<option value="">跳到按压…</option>';const peaks={};for(let t=0;t<T;t++){const p=F.press[t];if(p>0&&(peaks[p]==null||(F.load[t]??0)>(F.load[peaks[p]]??0)))peaks[p]=t;}
+for(const p in peaks)jp.innerHTML+=`<option value="${peaks[p]}">按压 ${p} 峰值 (${fmt(F.load[peaks[p]],1)} N)</option>`;jp.onchange=e=>{if(e.target.value)setFrame(+e.target.value);};
+addEventListener('keydown',e=>{if(e.code==='Space'){$('play').click();e.preventDefault();}if(e.code==='ArrowRight')setFrame(cur+1);if(e.code==='ArrowLeft')setFrame(cur-1);});
+$('notes').innerHTML=`坐标系：海绵顶面（D405 拟合平面）为 z=0，单位 mm，网格 ${S} mm。<br>数据来源：两台 D405 深度优先（845 用两台彩色图的 SIFT 特征点 + 深度做 3D RANSAC 配准到 754，重叠区高度差中位 0.3 mm；两者都有且差 &lt;3 mm 时取平均）；D405 都看不到的区域由 DA3 深度（每帧对齐到 D405 + 平面校正，取最接近中值的视角）补齐；cam 3 未参与。<b>压头正前方（相机 0/2 一侧）两台 D405 都被压头杆挡住，只有 RGB/插值，默认灰化，数值仅供参考；需要第三台深度相机对准该区域</b>；压头脚印内用测力计行程得到的压头底面高度；其余空洞插值。<br>RGB 各视角对 D405 残差中位数：${meta.view_residual_mm.map(v=>fmt(v,1)).join(' / ')} mm。<br>${meta.punch.note}`;
+{const q=new URLSearchParams(location.search);if(q.get('c')){cmode=q.get('c');$('cmode').value=cmode;}drawCB();setFrame(+(q.get('f')||0));}
+let acc=0,last=performance.now();
+renderer.setAnimationLoop(now=>{const dt=(now-last)/1000;last=now;if(playing){acc+=dt*6*(+$('speed').value);if(acc>=1){const n=Math.floor(acc);acc-=n;setFrame((cur+n)%T);}}ctl.update();renderer.render(scene,cam);});
+</script></body></html>
