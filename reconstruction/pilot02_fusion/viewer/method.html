@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>海绵形变重建方法</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--grid:#262a33;--fg:#efefef;--mut:#9c9c9c;--acc:#338ced}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 60px}a{color:var(--acc)}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:34px 0 10px;padding-top:12px;border-top:1px solid var(--line)}h3{font-size:15px;margin:16px 0 4px;color:#dcdcdc}
+.sub{color:var(--mut)}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut)}
+td.n{text-align:right}.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+code{background:#22262e;padding:1px 5px;border-radius:4px;font-size:12px}svg text{fill:var(--mut);font-size:12px}
+.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;display:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+ol,ul{padding-left:22px}li{margin:3px 0}.k{color:#efefef;font-weight:600}
+</style></head><body><main>
+<div class="sub"><a href="index.html">← 返回三维重建页面</a> · <a href="model.html">触觉→形变模型</a></div>
+<h1>海绵表面形变是怎么重建出来的</h1>
+<div class="sub">pilot02 · 2140 帧（6 Hz 对齐）· 输出：每帧一张 2 mm 网格的高度图（海绵坐标系，z 向上）+ 每个格子的来源标记</div>
+
+<div class="card"><b>一句话：</b>以两台 D405 深度相机为主，把它们的深度投到同一个"海绵坐标系"的高度网格里；两台都看到就取平均。D405 看不到的格子再用 RGB 相机的 DA3 单目深度补（先逐帧对齐到 D405）。压头正下方用测力计行程算出压头底面。剩下的空洞做平滑插值。每个格子都记下由谁决定，三维页面里的"来源"着色就是这个标记。</div>
+
+<h2>1. 流程</h2>
+<div class="card" style="overflow-x:auto">
+<svg viewBox="0 0 1040 250" width="100%" style="min-width:760px" role="img" aria-label="重建流程">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9c9c9c"/></marker></defs>
+<g>
+<rect x="10" y="20" width="180" height="60" rx="9" fill="#1d2633" stroke="#338ced"/><text x="100" y="45" text-anchor="middle" style="fill:#efefef">D405-754 深度</text><text x="100" y="64" text-anchor="middle">顶面平面拟合 → 定义坐标系</text>
+<rect x="10" y="95" width="180" height="60" rx="9" fill="#1d2633" stroke="#e76624"/><text x="100" y="120" text-anchor="middle" style="fill:#efefef">D405-845 深度</text><text x="100" y="139" text-anchor="middle">SIFT+深度 RANSAC 配准</text>
+<rect x="10" y="170" width="180" height="60" rx="9" fill="#1d2633" stroke="#a3a3a3"/><text x="100" y="195" text-anchor="middle" style="fill:#efefef">RGB cam0/1/2 → DA3</text><text x="100" y="214" text-anchor="middle">单目相对深度</text>
+<rect x="250" y="55" width="190" height="65" rx="9" fill="#1d2633" stroke="#3a3f4a"/><text x="345" y="80" text-anchor="middle" style="fill:#efefef">投影到高度网格</text><text x="345" y="100" text-anchor="middle">2 mm 格，每格取中位数</text>
+<rect x="250" y="160" width="190" height="65" rx="9" fill="#1d2633" stroke="#3a3f4a"/><text x="345" y="185" text-anchor="middle" style="fill:#efefef">逐帧逐视角平面校正</text><text x="345" y="205" text-anchor="middle">对齐到 D405，残差用 D405 拟合尺度/偏置，残差 &gt;4 mm 弃用gt;4mm 弃用</text>
+<rect x="500" y="90" width="200" height="100" rx="9" fill="#1d2633" stroke="#00a888"/><text x="600" y="115" text-anchor="middle" style="fill:#efefef">按优先级融合</text><text x="600" y="137" text-anchor="middle">双 D405 → 单 D405 → RGB</text><text x="600" y="157" text-anchor="middle">→ 压头底面 → 插值</text><text x="600" y="177" text-anchor="middle">每格记录来源码</text>
+<rect x="500" y="10" width="200" height="60" rx="9" fill="#1d2633" stroke="#3a3f4a"/><text x="600" y="35" text-anchor="middle" style="fill:#efefef">测力计 distance</text><text x="600" y="54" text-anchor="middle">→ 压头底面高度</text>
+<rect x="760" y="90" width="270" height="100" rx="9" fill="#1d2633" stroke="#efefef"/><text x="895" y="115" text-anchor="middle" style="fill:#efefef">后处理与导出</text><text x="895" y="137" text-anchor="middle">凸包 mask、离群格 5×5 中值截断</text><text x="895" y="157" text-anchor="middle">heights.bin / source.bin / meta.json</text><text x="895" y="177" text-anchor="middle">+ 6 路视频（Mac 本地播放）</text>
+<path d="M190 50L246 80" stroke="#9c9c9c" marker-end="url(#a)"/><path d="M190 125L246 95" stroke="#9c9c9c" marker-end="url(#a)"/><path d="M190 200H246" stroke="#9c9c9c" marker-end="url(#a)"/>
+<path d="M345 120V156" stroke="#9c9c9c" stroke-dasharray="3 3" marker-end="url(#a)"/><text x="352" y="143">参照</text>
+<path d="M440 88L496 120" stroke="#9c9c9c" marker-end="url(#a)"/><path d="M440 192L496 160" stroke="#9c9c9c" marker-end="url(#a)"/><path d="M600 70V86" stroke="#9c9c9c" marker-end="url(#a)"/><path d="M700 140H756" stroke="#9c9c9c" marker-end="url(#a)"/>
+</g></svg></div>
+
+<h2>2. 每一步的细节</h2>
+<h3>① 海绵坐标系</h3>
+<p>在 D405-754 的静止帧上拟合海绵顶面平面，平面法向作为 z 轴，所以 <b>z = 0 就是未受压的海绵顶面</b>。在这个坐标系里取 x ∈ [−100, 120]、y ∈ [−110, 50] mm 的 2 mm 网格（<code>geometry.json</code>）。所有相机的数据最后都落到这个网格上。</p>
+<h3>② 第二台深度相机 D405-845 的配准</h3>
+<ul>
+<li>两台 D405 的世界标定不够准，直接用会有几毫米到一厘米的错位。ICP 在近似平面的海绵顶面上会滑到错误解（之前出现过 21° 的错误修正），所以改成：</li>
+<li>在两台相机的彩色图之间做 SIFT 特征匹配 → 用各自的深度把匹配点升到 3D → RANSAC + Kabsch 求刚体变换。</li>
+<li>结果：静止帧上 845 和 754 的高度差中位数 −0.36 mm，p90 1.28 mm。</li>
+<li>注意：录制时深度分辨率是 848×480，必须用 <code>d405_*/d455.json</code> 里对应的内参。之前误用 1280×720 的内参，导致整体偏了 23 mm。</li>
+</ul>
+<h3>③ 投影成高度图</h3>
+<p>每帧的深度点云变换到海绵坐标系，落入 2 mm 格子后取中位数。两台 D405 都有值且相差 &lt; 3 mm 的格子取平均（来源"双 D405"）；相差太大或只有一台有值时，用有值的那台。</p>
+<h3>④ RGB 相机：DA3 单目深度 + 逐帧对齐</h3>
+<ul>
+<li>每台 RGB 相机每帧跑 Depth Anything 3，得到的是<b>相对深度</b>，没有可靠的米制尺度。</li>
+<li>用该帧 D405 已经观测到的格子做参照，对每个视角逐帧拟合尺度和偏置（平面校正）。残差中位数 &gt; 4 mm 的视角这一帧不用。</li>
+<li>对同一个格子，选和各视角中位数最接近的那个视角的值。只用在 D405 都没覆盖的格子上。</li>
+</ul>
+<h3>⑤ 压头底面（测力计）</h3>
+<p>压头正下方被压头本身挡住，任何相机都看不到。测力计记录了压头的行程 distance，所以压头底面高度 = 接触时的表面高度 − (当前行程 − 接触时行程)，把压头脚印内的格子设为这个高度（来源"压头底面"）。</p>
+<h3>⑥ 空洞插值与清理</h3>
+<ul>
+<li>mask 取 D405 静止帧顶面（高度 &gt; −6 mm）的<b>凸包</b>，mask 外不显示。</li>
+<li>mask 内剩下的空洞用拉普拉斯方程平滑填充（来源"插值"）。</li>
+<li>插值格和边缘带如果和 5×5 邻域中值差得太多，就截断到中值，去掉飞点。</li>
+<li>静止参考面：D405 静止时没测到的格子，参考高度用融合后静止帧的中位数。之前这里用的是 0，导致边缘出现假的 20 mm 下陷，已修复。</li>
+</ul>
+
+<h2>3. 每个格子由谁决定（来源码）</h2>
+<div class="grid2">
+<div class="card"><table><thead><tr><th>码</th><th>来源</th><th>三维页面颜色</th><th class="n">占比</th></tr></thead><tbody id="srcT"></tbody></table>
+<div class="sub" style="font-size:12px;margin-top:6px">占比：凸包 mask 内的格子在 2140 帧上的平均，数字是约数。</div></div>
+<div class="card"><div class="sub" style="margin-bottom:6px">来源占比</div><svg id="srcBar" width="100%" height="230"></svg></div>
+</div>
+<p>三维页面里切到"来源"着色，图例可以点击，也可以在下拉框里选一种来源单独高亮，只看它覆盖了哪里。</p>
+
+<h2>4. 为什么重建基本只用到两台机器？RGB 不是有 4 台吗</h2>
+<div class="card">
+<p class="k">简短回答：4 台 RGB 都处理了，但它们的深度不准，只能当 D405 的"补丁"，最后只决定了约 4% 的格子。</p>
+<ol>
+<li><b>优先级是有意这样设的。</b>D405 是主动立体深度相机，毫米级精度。只要它看到，就不用 RGB 的值。两台 D405 合起来已经覆盖了约 80% 的格子。</li>
+<li><b>DA3 单目深度不是米制的。</b>按压 11 上直接用 DA3 的深度，比例偏差 0.55–1.29 倍，误差 5–12 cm，比海绵的形变（≤ 18 mm）大得多。所以必须逐帧对齐到 D405，而对齐只能在 D405 看到的地方做，也就是说 RGB 天生只能补洞。</li>
+<li><b>对齐后各视角的残差</b>（中位数）：cam0 <b>0.9 mm</b>，cam1 <b>5.1 mm</b>，cam2 <b>1.4 mm</b>。cam1 只有约 3% 的帧通过 4 mm 门限，因为它的标定和录制时相比移动了约 4 px。cam3 移动了约 8 px，没有使用。</li>
+<li><b>压头正前方那一条</b>，两台 D405 都被压头杆挡住了，RGB 在这里也被同一根杆挡住，或者角度太斜。所以这一条大多数是插值，三维页面里用灰色表示。</li>
+</ol>
+<p class="k">如果想让 RGB 真正发挥作用：</p>
+<ul>
+<li><b>重新标定 cam1 和 cam3</b>（棋盘格或 ChArUco，最好每次采集前后都拍一次）。这是最便宜的一步。</li>
+<li><b>标定好的多视角三角化 / MVS</b>：用 cam0 和 cam2 的已知位姿直接做多视角匹配，得到米制深度，不依赖单目尺度。双目深度网络 FoundationStereo 按之前的决定不用。</li>
+<li><b>带已知位姿的多视角 DA3</b>：把 4 个视角和位姿一起输入，让它输出一致的米制深度，再和 D405 比较。</li>
+<li><b>最直接：加第三台深度相机</b>，对准压头正前方，把那一条补上。这一点也写进了 pilot03 的采集建议。</li>
+</ul></div>
+
+<h2>5. 重建质量自检</h2>
+<table><thead><tr><th>检查</th><th>结果</th><th>含义</th></tr></thead><tbody>
+<tr><td>两台 D405 静止帧一致性</td><td>中位数 −0.36 mm，p90 1.28 mm</td><td>配准误差在 1 mm 量级</td></tr>
+<tr><td>压头边缘下沉 vs 测力计压痕</td><td>r = 0.953，|差| 中位数 2.7 mm</td><td>压头附近的形变和测力计行程一致</td></tr>
+<tr><td>凹陷体积 vs 载荷</td><td>r = 0.944</td><td>形变随力单调</td></tr>
+<tr><td>凹陷体积 vs 触觉响应</td><td>r = 0.959</td><td><b>触觉读数和形变能对应上</b>，这是做触觉→形变模型的前提</td></tr>
+</tbody></table>
+
+<h2>6. 已知局限</h2>
+<ul>
+<li>压头正前方一条：深度相机看不到，大多是插值，不能当作测量值。模型训练时这部分不计入损失。</li>
+<li>压头脚印内是"压头底面"，假设海绵和压头完全贴合。</li>
+<li>只做了竖直方向（高度图），没有侧向位移。海绵侧壁和压头周围的倒悬部分表示不了。</li>
+<li>时间对齐以 6 Hz 帧为单位，视频和三维之间最多差半帧。</li>
+</ul>
+
+<h2>7. 文件与复现</h2>
+<ul>
+<li>服务器：<code>rsi-5090:/mnt/afs_engine/linrui/sensor_recon/recon/</code>。依次运行 <code>d405b_feat.py</code>（配准）→ <code>d405b.py heights</code>（845 高度）→ <code>fuse.py</code>（融合，输出 <code>viewer_data/</code>）→ <code>make_videos.sh</code>（视频）。</li>
+<li>GitHub：<code>Xizhe-Hao/3D_Reconstruction</code> 分支 <code>linrui</code>，目录 <code>reconstruction/pilot02_fusion/</code>。</li>
+<li>Mac 本地查看：<code>cd ~/sensor-recon-viewer &amp;&amp; python3 serve.py 8765</code>，然后打开 <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a>。这个服务器支持 Range 请求，视频才能拖动和同步。</li>
+</ul>
+</main><div class="tip" id="tip"></div>
+<script>
+const S=[[3,'双 D405（754+845，一致取平均）','#00a888',54],[2,'仅 D405-845','#e76624',25],[1,'仅 D405-754','#338ced',2],[6,'RGB cam0/1/2（DA3，已对齐）','#a3a3a3',4],[4,'压头底面（测力计）','#ececec',null],[5,'插值','#5a5a5a',15]];
+document.getElementById('srcT').innerHTML=S.map(([c,n,col,p])=>`<tr><td>${c===6?'6–8':c}</td><td>${n}</td><td><span class="sw" style="background:${col}"></span>${col}</td><td class="n">${p==null?'&lt;1%':'≈'+p+'%'}</td></tr>`).join('');
+const tip=document.getElementById('tip');
+function bar(){const svg=document.getElementById('srcBar');const W=svg.clientWidth||460,L=150,R=40,bh=28;const rows=S.filter(s=>s[3]!=null).sort((a,b)=>b[3]-a[3]);
+ let s='';[0,20,40,60].forEach(x=>{const X=L+(W-L-R)*x/60;s+=`<line x1="${X}" x2="${X}" y1="0" y2="${rows.length*bh+4}" stroke="#262a33"/><text x="${X}" y="${rows.length*bh+20}" text-anchor="middle">${x}%</text>`});
+ rows.forEach((r,i)=>{const w=Math.max(3,(W-L-R)*r[3]/60);s+=`<text x="${L-8}" y="${i*bh+18}" text-anchor="end">${r[1].split('（')[0]}</text><rect x="${L}" y="${i*bh+5}" width="${w}" height="${bh-8}" rx="3" fill="${r[2]}" data-t="${r[1]}：≈${r[3]}%"/><text x="${L+w+6}" y="${i*bh+18}" style="fill:#efefef">${r[3]}%</text>`});
+ svg.innerHTML=s;svg.querySelectorAll('rect').forEach(e=>{e.onmousemove=ev=>{tip.textContent=e.dataset.t;tip.style.display='block';tip.style.left=ev.clientX+12+'px';tip.style.top=ev.clientY+12+'px'};e.onmouseleave=()=>tip.style.display='none'});}
+bar();addEventListener('resize',bar);
+</script></body></html>

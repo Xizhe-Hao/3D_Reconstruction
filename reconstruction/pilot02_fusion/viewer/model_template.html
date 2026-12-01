@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>触觉形变模型</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--surf:#191919;--line:#2a2f3a;--grid:#262a33;--fg:#efefef;--mut:#9c9c9c;--acc:#338ced;
+ --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--gt:#efefef;--neu:#6b6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 60px}
+a{color:var(--acc)}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}h3{font-size:15px;margin:18px 0 6px;color:#dcdcdc}
+.sub{color:var(--mut)}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:10px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.tile span{color:var(--mut);font-size:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+tr.hl td{background:#1d2633}.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin:4px 0}.legend i{display:inline-block;width:14px;height:2px;margin-right:5px;vertical-align:middle}
+svg text{fill:var(--mut);font-size:11px}.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;display:none;z-index:9;font-variant-numeric:tabular-nums}
+.ok{color:#0aac23}.warn{color:#d28e05}code{background:#22262e;padding:1px 5px;border-radius:4px;font-size:12px}
+.cmp{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}@media(max-width:860px){.cmp{grid-template-columns:repeat(2,1fr)}}.cmp canvas{width:100%;image-rendering:pixelated;border-radius:6px;background:#000}.cmp div{font-size:12px;color:var(--mut)}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}input[type=range]{flex:1;min-width:220px;accent-color:var(--acc)}select,button{background:#222733;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font:inherit}
+ul{padding-left:20px}li{margin:3px 0}
+</style></head><body><main>
+<div class="sub"><a href="index.html">← 返回三维重建页面</a> · <a href="method.html">重建方法说明</a></div>
+<h1>触觉读数 → 表面形变：模型设计与验证实验</h1>
+<div class="sub">pilot02 · 2140 帧 @ 6 Hz · 12 次按压（同一位置） · 留一按压交叉验证（测试按压 3–12，共 10 折） · 所有数字都是测试折上的结果</div>
+
+<div class="tiles" style="margin-top:16px" id="tiles"></div>
+
+<h2>1. 要回答的问题</h2>
+<ol>
+<li><b>可行性</b>：只用 4×4 触觉阵列的时序读数和初始表面，能不能把表面形变预测到毫米级？</li>
+<li><b>结构</b>："控制节点位移 → 沿表面扩散"这种结构，是否比直接回归稠密高度图更好？</li>
+<li><b>时序</b>：用过去一段时间的读数（因果窗口），能否改善卸载段和迟滞？</li>
+</ol>
+<div class="card"><b>这批数据的局限</b>：12 次按压都在<b>同一个位置</b>，用的是同一个压头，所以凹陷的形状几乎不变，只有深浅在变。这次实验验证的是"深度、速度、迟滞"能不能从触觉预测，<b>不能验证换位置后的泛化</b>，而节点/扩散结构的主要价值正好在泛化上。补充数据的建议见第 6 节。</div>
+
+<h2>2. 模型结构</h2>
+<div class="card" style="overflow-x:auto">
+<svg viewBox="0 0 1100 300" width="100%" style="min-width:760px" role="img" aria-label="模型结构图">
+ <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9c9c9c"/></marker></defs>
+ <g font-size="13">
+ <rect x="10" y="40" width="170" height="110" rx="10" fill="#1d2633" stroke="#338ced"/><text x="95" y="66" text-anchor="middle" style="fill:#efefef;font-size:14px">触觉序列</text>
+ <text x="95" y="88" text-anchor="middle">16 个 pad × 过去 W 帧</text><text x="95" y="106" text-anchor="middle">每个 pad 3 个通道：</text><text x="95" y="124" text-anchor="middle">读数 · 变化率 · 窗口峰值</text>
+ <rect x="230" y="40" width="190" height="110" rx="10" fill="#1d2633" stroke="#338ced"/><text x="325" y="66" text-anchor="middle" style="fill:#efefef;font-size:14px">时序编码器（因果）</text>
+ <text x="325" y="88" text-anchor="middle">每个 pad 共享一个 GRU（32 维）</text><text x="325" y="106" text-anchor="middle">+ 可学习的 pad 嵌入</text><text x="325" y="124" text-anchor="middle">+ pad 之间一层自注意力</text>
+ <rect x="470" y="20" width="200" height="80" rx="10" fill="#1d2633" stroke="#00a888"/><text x="570" y="46" text-anchor="middle" style="fill:#efefef;font-size:14px">节点 ← pad 交叉注意力</text>
+ <text x="570" y="68" text-anchor="middle">K 个表面节点（最远点采样）</text><text x="570" y="86" text-anchor="middle">输出每个节点的竖直位移 d_k</text>
+ <rect x="470" y="120" width="200" height="60" rx="10" fill="#1d2633" stroke="#00a888"/><text x="570" y="146" text-anchor="middle" style="fill:#efefef;font-size:14px">全局状态 g → 扩散尺度 τ_t</text><text x="570" y="166" text-anchor="middle">逐帧预测（消融：固定 τ）</text>
+ <rect x="720" y="40" width="200" height="110" rx="10" fill="#1d2633" stroke="#e76624"/><text x="820" y="66" text-anchor="middle" style="fill:#efefef;font-size:14px">表面扩散</text>
+ <text x="820" y="88" text-anchor="middle">初始表面网格的拉普拉斯</text><text x="820" y="106" text-anchor="middle">前 150 个特征向量构成热核</text><text x="820" y="124" text-anchor="middle">u(x) = Σ w_k(x;τ) d_k / Σ w_k</text>
+ <rect x="960" y="40" width="130" height="110" rx="10" fill="#1d2633" stroke="#efefef"/><text x="1025" y="66" text-anchor="middle" style="fill:#efefef;font-size:14px">损失</text>
+ <text x="1025" y="88" text-anchor="middle">对 D405 观测</text><text x="1025" y="106" text-anchor="middle">高度的 Huber</text><text x="1025" y="124" text-anchor="middle">（只算有观测处）</text>
+ <path d="M180 95H226" stroke="#9c9c9c" marker-end="url(#ar)"/><path d="M420 80L466 62" stroke="#9c9c9c" marker-end="url(#ar)"/><path d="M420 115L466 145" stroke="#9c9c9c" marker-end="url(#ar)"/>
+ <path d="M670 62L716 80" stroke="#9c9c9c" marker-end="url(#ar)"/><path d="M670 150L716 120" stroke="#9c9c9c" marker-end="url(#ar)"/><path d="M920 95H956" stroke="#9c9c9c" marker-end="url(#ar)"/>
+ <rect x="230" y="210" width="440" height="70" rx="10" fill="none" stroke="#3a3f4a" stroke-dasharray="4 4"/><text x="450" y="236" text-anchor="middle" style="fill:#dcdcdc">初始表面（静止帧重建）提供：节点位置、网格拉普拉斯</text>
+ <text x="450" y="258" text-anchor="middle">5626 个顶点，2 mm 网格；节点位置用傅里叶特征编码后作为查询</text>
+ <path d="M570 210V184" stroke="#9c9c9c" stroke-dasharray="3 3" marker-end="url(#ar)"/><path d="M670 245H820V154" stroke="#9c9c9c" stroke-dasharray="3 3" marker-end="url(#ar)" fill="none"/>
+ </g></svg>
+<ul class="sub" style="margin:6px 0 0">
+<li>输入：触觉为"基线 − ADC"，除以 450 做归一化；窗口 W = 36 帧（6 秒），只看过去。训练时加读数噪声，并以 10% 概率随机屏蔽单个 pad（模拟坏 pad）。</li>
+<li>监督：融合高度图中<b>由 D405 观测到的格子</b>（两台一致权重 1，单台 0.7），加上压头底面格子（来自测力计，权重 1）。RGB 和插值格子不参与损失。</li>
+<li>训练：AdamW，1500 步，batch 128，按压帧过采样 3 倍；单折约 30 秒（RTX 5090）。M 共 2.0 万参数。</li>
+<li>pad 坐标还没定位，暂用可学习的 pad 嵌入。在单一按压位置下这不影响结论，但换位置的实验需要真实坐标。</li>
+</ul></div>
+
+<h3>对照组与消融</h3>
+<table id="vtab"><thead><tr><th>模型</th><th>时序窗口</th><th>解码方式</th><th>参数量</th></tr></thead><tbody></tbody></table>
+
+<h2>3. 总体结果（测试折）</h2>
+<div class="grid2">
+ <div class="card"><h3 style="margin-top:0">凹陷区误差（实测下沉 &gt; 1 mm 的格子，mm）</h3><div class="legend"><span><i style="background:var(--s1);height:10px;width:10px"></i>中位数</span><span><i style="background:var(--s2);height:10px;width:10px"></i>p90</span></div><svg id="bar1" width="100%" height="300"></svg></div>
+ <div class="card"><h3 style="margin-top:0">各阶段的凹陷区中位误差（mm）</h3><div class="legend" id="lg2"></div><svg id="bar2" width="100%" height="300"></svg></div>
+</div>
+<table id="rtab" style="margin-top:8px"><thead><tr><th>模型</th><th>全部观测格中位</th><th>全部 p90</th><th>凹陷区中位</th><th>凹陷区 p90</th><th>压头边缘下沉 MAE（按压帧）</th><th>卸载段凹陷中位</th><th>死区（0.2–3 N）凹陷中位</th></tr></thead><tbody></tbody></table>
+
+<h2>4. 时间序列：压头边缘下沉（实测 vs 预测）</h2>
+<div class="card"><div class="legend" id="lg3"></div><svg id="ts" width="100%" height="280"></svg>
+<div class="sub" style="font-size:12px">按压 1、2 不参与测试，这两段没有预测值。鼠标移到图上可看逐帧数值。</div></div>
+
+<div class="grid2">
+ <div class="card"><h3 style="margin-top:0">每次按压的峰值下沉（mm）</h3><div class="legend" id="lg4"></div><svg id="pk" width="100%" height="280"></svg></div>
+ <div class="card"><h3 style="margin-top:0">迟滞检验：按压 6（13.5 N）vs 按压 12（12.6 N，慢压）</h3><table id="hy"><thead><tr><th>模型</th><th>按压 6 峰值</th><th>按压 12 峰值</th><th>12 − 6</th></tr></thead><tbody></tbody></table>
+ <div class="sub" style="font-size:12px;margin-top:6px">实测上，按压 12 载荷更小，凹陷反而更深 1.7 mm。几个模型都复现了这个方向，因为触觉读数本身就带迟滞（按压 12 的触觉响应更大），单帧的岭回归也能学到。</div></div>
+</div>
+
+<h2>5. 逐帧对比：实测 vs 预测（俯视下沉图）</h2>
+<div class="card" id="cmpcard">
+ <div class="ctl"><button id="pl">▶ 播放</button><input type="range" id="fs" min="0" max="2139" value="1578"><span id="fl" style="min-width:230px;font-variant-numeric:tabular-nums"></span>
+ <label><input type="checkbox" id="shownodes" checked> 显示 M 的节点</label></div>
+ <div class="cmp"><div><canvas id="c0"></canvas>实测（D405 融合；斜线 = 无深度观测）</div><div><canvas id="c1"></canvas>M（节点+扩散）</div><div><canvas id="c2"></canvas>B3 稠密解码</div><div><canvas id="c3"></canvas>B1 岭回归</div><div><canvas id="c4"></canvas>误差：M − 实测</div></div>
+ <div class="legend" style="margin-top:8px"><span>下沉 0 <svg width="120" height="10"><defs><linearGradient id="gs"><stop offset="0" stop-color="#1a1d24"/><stop offset=".35" stop-color="#0f4a96"/><stop offset=".7" stop-color="#338ced"/><stop offset="1" stop-color="#cce3fd"/></linearGradient></defs><rect width="120" height="10" fill="url(#gs)"/></svg> 15 mm</span>
+ <span>误差 预测偏深 −5 <svg width="120" height="10"><defs><linearGradient id="gd"><stop offset="0" stop-color="#1757ac"/><stop offset=".5" stop-color="#383838"/><stop offset="1" stop-color="#c22b2c"/></linearGradient></defs><rect width="120" height="10" fill="url(#gd)"/></svg> +5 预测偏浅</span>
+ <span>节点点的大小 ∝ 该节点预测位移</span></div>
+ <div class="sub" style="font-size:12px;margin-top:6px">B3/B1 在压头一圈和左下三角区出现暗色（≈0 位移），因为这些格子训练时从未被 D405 观测到（被压头杆挡住），逐顶点的模型没有监督就只能输出 0；M 通过表面扩散把节点位移传过去，所以能填上。这是节点+扩散结构在本数据上唯一能看到的优势。</div>
+ <div id="nodata" class="sub" style="display:none">逐帧对比需要本地数据。请在 <a href="http://127.0.0.1:8765/model.html">http://127.0.0.1:8765/model.html</a> 打开本页（运行 <code>python3 ~/sensor-recon-viewer/serve.py</code>）。</div>
+</div>
+
+<h2>6. 结论与下一步</h2>
+<div class="card" id="concl"></div>
+</main><div class="tip" id="tip"></div>
+<script id="R" type="application/json">__DATA__</script>
+<script>
+const R=JSON.parse(document.getElementById('R').textContent);const RES=R.results;
+const $=id=>document.getElementById(id);const tip=$('tip');
+const showTip=(e,html)=>{tip.innerHTML=html;tip.style.display='block';tip.style.left=Math.min(innerWidth-260,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';};const hideTip=()=>tip.style.display='none';
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const NAME={B0_zero:'B0 零位移',B1_ridge:'B1 岭回归（单帧，线性）',B2_frame:'B2 单帧 + 节点 + 扩散',B3_dense:'B3 时序 + 稠密解码',M:'M 时序 + 节点 + 扩散',A_fixtau:'A1 M + 固定 τ',A_K16:'A2 M，K = 16',A_K128:'A3 M，K = 128',A_W6:'A4 M，窗口 6 帧'};
+const SHORT={B0_zero:'B0 零位移',B1_ridge:'B1 岭回归',B2_frame:'B2 单帧',B3_dense:'B3 稠密',M:'M',A_fixtau:'A1 固定τ',A_K16:'A2 K=16',A_K128:'A3 K=128',A_W6:'A4 W=6'};
+const COL={M:'--s1',B3_dense:'--s2',B1_ridge:'--s3',B2_frame:'--s4'};   // colour follows the model everywhere
+const VDESC={B0_zero:['—','—'],B1_ridge:['1 帧','逐顶点线性'],B2_frame:['1 帧','64 节点 + 扩散'],B3_dense:['36 帧','MLP → 5626 顶点'],M:['36 帧','64 节点 + 扩散'],A_fixtau:['36 帧','64 节点 + 固定 τ'],A_K16:['36 帧','16 节点 + 扩散'],A_K128:['36 帧','128 节点 + 扩散'],A_W6:['6 帧','64 节点 + 扩散']};
+const f2=v=>v==null?'—':v.toFixed(2);
+// tiles
+const m=RES.M,b3=RES.B3_dense,b1=RES.B1_ridge,b2=RES.B2_frame;
+$('tiles').innerHTML=[[f2(m.dent.med)+' mm','M 凹陷区中位误差'],[f2(b3.dent.med)+' mm','B3 稠密解码（最好）'],[f2(b1.dent.med)+' mm','B1 单帧岭回归'],[f2(b2.phases.unloading.dent.med)+' → '+f2(m.phases.unloading.dent.med),'卸载段：单帧 → 6 秒窗口（mm）'],[(R.params.B3_dense/R.params.M).toFixed(0)+'×','B3 与 M 的参数量之比']].map(([a,b])=>`<div class="tile"><b>${a}</b><span>${b}</span></div>`).join('');
+// variant table
+$('vtab').querySelector('tbody').innerHTML=R.variants.map(v=>`<tr${v==='M'?' class="hl"':''}><td>${NAME[v]}</td><td>${VDESC[v][0]}</td><td>${VDESC[v][1]}</td><td>${R.params[v]?R.params[v].toLocaleString():'—'}</td></tr>`).join('');
+// results table
+$('rtab').querySelector('tbody').innerHTML=R.variants.map(v=>{const r=RES[v];return `<tr${v==='M'?' class="hl"':''}><td>${NAME[v]}</td><td>${f2(r.all.med)}</td><td>${f2(r.all.p90)}</td><td>${f2(r.dent.med)}</td><td>${f2(r.dent.p90)}</td><td>${f2(r.ring_drop_mae_pressed)}</td><td>${f2(r.phases.unloading.dent&&r.phases.unloading.dent.med)}</td><td>${f2(r.deadzone_dent&&r.deadzone_dent.med)}</td></tr>`}).join('');
+// generic horizontal grouped bar
+function hbar(svg,rows,series,max,fmt){const W=svg.clientWidth||520,H=+svg.getAttribute('height');const L=120,Rm=40,T=6;const bh=Math.min(22,(H-T-20)/rows.length);const g=bh/series.length;
+ let s='';for(let x=0;x<=max;x+=max/4){const X=L+(W-L-Rm)*x/max;s+=`<line x1="${X}" x2="${X}" y1="${T}" y2="${H-18}" stroke="${css('--grid')}"/><text x="${X}" y="${H-4}" text-anchor="middle">${x.toFixed(1)}</text>`;}
+ rows.forEach((r,i)=>{const y=T+i*bh;s+=`<text x="${L-8}" y="${y+bh/2+4}" text-anchor="end" style="fill:${r.hl?css('--fg'):css('--mut')}">${r.label}</text>`;
+  series.forEach((se,j)=>{const v=r.vals[j];if(v==null)return;const w=Math.max(2,(W-L-Rm)*Math.min(v,max)/max);const yy=y+j*g+1;
+   s+=`<rect x="${L}" y="${yy}" width="${w}" height="${g-2}" rx="2" fill="${se.c}" data-t="${r.label} · ${se.n}：${fmt(v)}"/>`;});});
+ svg.innerHTML=s;svg.querySelectorAll('rect[data-t]').forEach(el=>{el.onmousemove=e=>showTip(e,el.dataset.t);el.onmouseleave=hideTip;});}
+const order=['B0_zero','B1_ridge','B2_frame','B3_dense','M','A_fixtau','A_K16','A_K128','A_W6'];
+const draw1=()=>hbar($('bar1'),order.map(v=>({label:SHORT[v],hl:v==='M',vals:[RES[v].dent.med,RES[v].dent.p90]})),[{n:'中位数',c:css('--s1')},{n:'p90',c:css('--s2')}],8,v=>v.toFixed(2)+' mm');
+const PH=[['loading','加载'],['hold','保持'],['unloading','卸载'],['free','空闲']];const four=['M','B3_dense','B1_ridge','B2_frame'];
+$('lg2').innerHTML=four.map(v=>`<span><span class="sw" style="background:${css(COL[v])}"></span>${SHORT[v]}</span>`).join('');
+const draw2=()=>hbar($('bar2'),PH.map(([k,n])=>({label:n,vals:four.map(v=>RES[v].phases[k].dent&&RES[v].phases[k].dent.med)})),four.map(v=>({n:SHORT[v],c:css(COL[v])})),1.2,v=>v.toFixed(2)+' mm');
+// time series
+const ser=[['gt','实测','--gt'],['M','M','--s1'],['B3_dense','B3 稠密','--s2'],['B1_ridge','B1 岭回归','--s3']];
+$('lg3').innerHTML=ser.map(([k,n,c])=>`<span><i style="background:${css(c)}"></i>${n}</span>`).join('');
+function drawTS(){const svg=$('ts');const W=svg.clientWidth||900,H=280,L=36,Rm=10,T=8,B=22;const N=R.gt_ring.length;const X=i=>L+(W-L-Rm)*i/(N-1),Y=v=>T+(H-T-B)*(1-(v+2)/20);
+ let s='';for(let v=0;v<=16;v+=4)s+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--grid')}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ for(const p in R.segments){const a=R.segments[p][0];s+=`<text x="${X(a)+2}" y="${H-6}">${p}</text>`;}
+ ser.forEach(([k,n,c])=>{const arr=k==='gt'?R.gt_ring:R.ring[k];let d='',pen=false;for(let i=0;i<N;i++){const v=arr[i];if(v==null||!R.test_mask[i]){pen=false;continue;}d+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true;}
+  s+=`<path d="${d}" fill="none" stroke="${css(c)}" stroke-width="${k==='gt'?2:1.5}" opacity="${k==='gt'?1:.9}"/>`;});
+ s+=`<line id="xh" y1="${T}" y2="${H-B}" stroke="#ffffff55" style="display:none"/>`;svg.innerHTML=s;
+ svg.onmousemove=e=>{const r=svg.getBoundingClientRect();const i=Math.round((e.clientX-r.left-L)/(W-L-Rm)*(N-1));if(i<0||i>=N){hideTip();return;}const xh=svg.querySelector('#xh');xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.style.display='';
+  showTip(e,`帧 ${i}（按压 ${R.press?R.press[i]:''}）<br>`+ser.map(([k,n,c])=>{const v=(k==='gt'?R.gt_ring:R.ring[k])[i];return `<span class="sw" style="background:${css(c)}"></span>${n}：${v==null||(!R.test_mask[i]&&k!=='gt')?'—':v.toFixed(2)+' mm'}`}).join('<br>'));};
+ svg.onmouseleave=()=>{hideTip();const xh=svg.querySelector('#xh');if(xh)xh.style.display='none';};}
+// per-press peak dots
+$('lg4').innerHTML=[['实测','--gt'],['M','--s1'],['B3 稠密','--s2'],['B1 岭回归','--s3']].map(([n,c])=>`<span><span class="sw" style="background:${css(c)};border-radius:50%"></span>${n}</span>`).join('');
+function drawPK(){const svg=$('pk');const W=svg.clientWidth||520,H=280,L=36,Rm=10,T=10,B=24;const ps=[3,4,5,6,7,8,9,10,11,12];const X=i=>L+(W-L-Rm)*(i+.5)/ps.length,Y=v=>T+(H-T-B)*(1-v/16);
+ let s='';for(let v=0;v<=16;v+=4)s+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--grid')}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+ const S=[['gt','实测','--gt',0],['M','M','--s1',-9],['B3_dense','B3','--s2',-3],['B1_ridge','B1','--s3',3]];
+ ps.forEach((p,i)=>{s+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${p}</text>`;const pp=RES.M.per_press[p];
+  S.forEach(([k,n,c,dx])=>{const v=k==='gt'?pp.peak_drop_gt:RES[k].per_press[p].peak_drop_pred;s+=`<circle cx="${X(i)+(k==='gt'?9:dx)}" cy="${Y(v)}" r="${k==='gt'?5:4.5}" fill="${css(c)}" stroke="${css('--panel')}" stroke-width="2" data-t="按压 ${p}（峰值 ${pp.peak_load.toFixed(1)} N）· ${n}：${v.toFixed(1)} mm"/>`;});});
+ svg.innerHTML=s;svg.querySelectorAll('circle').forEach(el=>{el.onmousemove=e=>showTip(e,el.dataset.t);el.onmouseleave=hideTip;});}
+// hysteresis table
+$('hy').querySelector('tbody').innerHTML=[['实测',null],...['M','B3_dense','B1_ridge','B2_frame'].map(v=>[SHORT[v],v])].map(([n,v])=>{const a=v?RES[v].per_press[6].peak_drop_pred:RES.M.per_press[6].peak_drop_gt,b=v?RES[v].per_press[12].peak_drop_pred:RES.M.per_press[12].peak_drop_gt;return `<tr${v?'':' class="hl"'}><td>${n}</td><td>${a.toFixed(1)}</td><td>${b.toFixed(1)}</td><td>${(b-a>0?'+':'')+(b-a).toFixed(1)}</td></tr>`}).join('');
+// conclusions
+$('concl').innerHTML=`<ul>
+<li><b>可行性：成立。</b>在测试折上，凹陷区（下沉 &gt; 1 mm）的中位误差：最好的 B3 为 ${f2(b3.dent.med)} mm，M 为 ${f2(m.dent.med)} mm，零位移基线为 ${f2(RES.B0_zero.dent.med)} mm；压头边缘下沉的 MAE 约 1 mm。设计文档里"凹陷区中位误差 ≤ 1.5 mm"的标准，所有学习模型都达到了。</li>
+<li><b>时序：有用，但不是必需。</b>同一个"节点 + 扩散"结构下，单帧（B2）→ 6 秒窗口（M），卸载段误差 ${f2(b2.phases.unloading.dent.med)} → ${f2(m.phases.unloading.dent.med)} mm，峰值也更准。不过单帧岭回归（B1）本身就不差，迟滞也能复现，因为触觉读数自带迟滞。</li>
+<li><b>结构：这批数据上没有赢。</b>B3（直接输出 5626 个顶点，${(R.params.B3_dense/1e6).toFixed(1)}M 参数）和 B1（线性）都比 M（${(R.params.M/1e3).toFixed(0)}k 参数）准。原因是 12 次按压在同一位置，凹陷形状固定，"一个形状模板 × 深度"就能拟合。节点结构的价值在换位置、换压头时的泛化，这批数据测不出来。</li>
+<li><b>节点数是 M 的瓶颈：</b>K = 16 / 64 / 128 对应凹陷区中位误差 ${f2(RES.A_K16.dent.med)} / ${f2(m.dent.med)} / ${f2(RES.A_K128.dent.med)} mm，节点越密越接近稠密解码。M 在中等载荷按压（6、12）上的峰值偏深 2–3 mm。</li>
+<li><b>逐帧预测 τ 没有效果：</b>学到的 τ 只在 ${Math.min(...R.tau_M.filter(x=>x!=null)).toFixed(0)}–${Math.max(...R.tau_M.filter(x=>x!=null)).toFixed(0)} mm² 之间变化，固定 τ 的 A1 结果一样。原因是用了归一化插值（Σw·d/Σw），τ 只控制节点之间的平滑程度，不控制凹陷宽度。下一版改为不归一化的"源扩散"，或者逐节点预测 τ。</li>
+</ul>
+<b>下一步</b><ol>
+<li><b>pilot03 采集</b>：在 4×4 阵列上至少取 3×3 个按压位置，加第二种压头（球头），快压/慢压/保持；第三台深度相机对准压头正前方。用<b>留一位置</b>交叉验证，才能检验节点/扩散结构的泛化价值，这是最关键的一步。</li>
+<li>pad 定位（D405 彩色图里的标记点）→ 用真实 pad 坐标替换可学习嵌入，注意力里加入 pad 与节点的相对位置。</li>
+<li>扩散改为源扩散或逐节点 τ，并增加 K（128–256）或加局部残差解码。</li>
+<li>损失从"高度图"改成"点到面"（D405 原始点云），并加入压头约束项。</li>
+</ol>`;
+function drawAll(){draw1();draw2();drawTS();drawPK();}drawAll();addEventListener('resize',drawAll);
+// ---- frame comparison (needs served data) ----
+(async()=>{let meta,H,P={},nd;
+ try{meta=await (await fetch('meta.json')).json();const g=async u=>new Int16Array(await (await fetch(u)).arrayBuffer());
+  [H,P.M,P.B3_dense,P.B1_ridge]=await Promise.all(['heights.bin','model/pred_M.bin','model/pred_B3_dense.bin','model/pred_B1_ridge.bin'].map(g));
+  const src=new Uint8Array(await (await fetch('source.bin')).arrayBuffer());nd=(await (await fetch('model/results.json')).json()).node_d_M;meta.src=src;}
+ catch(e){$('nodata').style.display='';$('cmpcard').querySelectorAll('.cmp,.ctl').forEach(x=>x.style.display='none');return;}
+ const {nx,ny}=meta,N=nx*ny,SC=6;const rest=meta.rest;const cs=[0,1,2,3,4].map(i=>$('c'+i));cs.forEach(c=>{c.width=nx*SC;c.height=ny*SC;});
+ const seq=t=>{t=Math.max(0,Math.min(1,t));const st=[[26,29,36],[15,74,150],[51,140,237],[204,227,253]];const x=t*3,i=Math.min(2,Math.floor(x)),f=x-i;return st[i].map((v,k)=>v+(st[i+1][k]-v)*f);};
+ const div=t=>{t=Math.max(-1,Math.min(1,t));const a=[56,56,56],lo=[23,87,172],hi=[194,43,44];const e=t<0?lo:hi,f=Math.abs(t);return a.map((v,k)=>v+(e[k]-v)*f);};
+ const nodes=R.nodes64_xy;let cur=+$('fs').value,play=false;
+ function draw(){const t=cur,off=t*N;const isTest=R.test_mask[t];
+  const arrs=[H,P.M,P.B3_dense,P.B1_ridge];
+  arrs.forEach((A,ci)=>{const g=cs[ci].getContext('2d');const im=g.createImageData(nx,ny);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,q=A[off+k],o=4*((ny-1-j)*nx+i);
+    if(q===-32768||rest[k]==null||(ci>0&&!isTest)){im.data[o+3]=0;continue;}const d=rest[k]-q*.1;let c=seq(d/15);
+    if(ci===0){const s=meta.src[off+k];if(s>=5&&((i+j)%4<1))c=[110,110,110];}
+    im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}
+   const tmp=document.createElement('canvas');tmp.width=nx;tmp.height=ny;tmp.getContext('2d').putImageData(im,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,nx*SC,ny*SC);g.drawImage(tmp,0,0,nx*SC,ny*SC);});
+  {const g=cs[4].getContext('2d');const im=g.createImageData(nx,ny);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,o=4*((ny-1-j)*nx+i),s=meta.src[off+k];
+    if(!isTest||H[off+k]===-32768||!(s>=1&&s<=4)){im.data[o+3]=0;continue;}const e=(P.M[off+k]-H[off+k])*.1;const c=div(e/5);im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}
+   const tmp=document.createElement('canvas');tmp.width=nx;tmp.height=ny;tmp.getContext('2d').putImageData(im,0,0);g.imageSmoothingEnabled=false;g.clearRect(0,0,nx*SC,ny*SC);g.drawImage(tmp,0,0,nx*SC,ny*SC);}
+  if($('shownodes').checked&&isTest&&nd[t]){const g=cs[1].getContext('2d');nodes.forEach(([x,y],k)=>{const i=(x-meta.x0)/meta.cell_mm,j=(y-meta.y0)/meta.cell_mm;const d=nd[t][k]||0;
+    g.beginPath();g.arc((i+.5)*SC,(ny-1-j+.5)*SC,2+Math.min(10,Math.abs(d)*0.8),0,7);g.fillStyle=d<0?'#e7662499':'#ffffff55';g.fill();g.lineWidth=1.5;g.strokeStyle='#111';g.stroke();});}
+  const F=meta.frame;$('fl').textContent=`帧 ${t} · 按压 ${F.press[t]||'—'} · ${F.load[t]==null?'—':F.load[t].toFixed(1)+' N'}${isTest?'':' · 训练段（无测试预测）'}`;}
+ $('fs').oninput=e=>{cur=+e.target.value;draw();};$('shownodes').onchange=draw;
+ $('pl').onclick=()=>{play=!play;$('pl').textContent=play?'⏸ 暂停':'▶ 播放';};let last=0;(function loop(ts){if(play&&ts-last>80){last=ts;cur=(cur+2)%meta.n_frames;if(cur<R.segments['3'][0])cur=R.segments['3'][0];$('fs').value=cur;draw();}requestAnimationFrame(loop);})(0);
+ draw();})();
+</script></body></html>

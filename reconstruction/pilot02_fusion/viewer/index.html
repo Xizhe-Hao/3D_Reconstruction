@@ -8,6 +8,7 @@
 #view{position:relative;min-height:0}#view canvas{display:block}
 #vids{grid-row:1/3;grid-column:2;background:#12151b;border-left:1px solid var(--line);overflow:auto;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
 .vc{position:relative;cursor:zoom-in}.vc.big{grid-column:1/3;cursor:zoom-out}.vc video{width:100%;display:block;border-radius:5px;background:#000}
+.vc em{position:absolute;right:4px;bottom:4px;background:#000b;padding:0 5px;border-radius:4px;font:11px/1.5 ui-monospace,monospace;font-style:normal;color:#ddd}
 .vc span{position:absolute;left:4px;top:4px;background:#000b;padding:1px 6px;border-radius:4px;font-size:11px;border-left:3px solid var(--c)}
 #vids h2{grid-column:1/3;margin:0}
 #side{grid-row:1/3;grid-column:3;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px 14px}
@@ -30,16 +31,17 @@ canvas.chart{width:100%;display:block;background:#12151b;border:1px solid var(--
  <div id="view"><div id="loading">加载数据…</div><div id="hud"></div>
   <div id="cbar"><span id="cbtitle">下沉量 (mm)</span><canvas id="cb" width="180" height="10"></canvas><div style="display:flex;justify-content:space-between"><span id="cbmin">0</span><span id="cbmax">20</span></div></div></div>
  <div id="vids"><h2>各视角原视频（与 3D 同步，点击放大）</h2>
-  <div class="vc" style="--c:#ffb84c"><video id="v_cam0" data-src="video/cam0.mp4" muted playsinline preload="auto"></video><span>RGB cam 0</span></div>
-  <div class="vc" style="--c:#c792ea"><video id="v_cam1" data-src="video/cam1.mp4" muted playsinline preload="auto"></video><span>RGB cam 1</span></div>
-  <div class="vc" style="--c:#e6e05a"><video id="v_cam2" data-src="video/cam2.mp4" muted playsinline preload="auto"></video><span>RGB cam 2</span></div>
-  <div class="vc" style="--c:#666"><video id="v_cam3" data-src="video/cam3.mp4" muted playsinline preload="auto"></video><span>RGB cam 3（未用）</span></div>
-  <div class="vc" style="--c:#4ea1ff"><video id="v_d754" data-src="video/d405_754.mp4" muted playsinline preload="auto"></video><span>D405-754</span></div>
-  <div class="vc" style="--c:#38c793"><video id="v_d845" data-src="video/d405_845.mp4" muted playsinline preload="auto"></video><span>D405-845</span></div>
+  <div class="vc" style="--c:#ffb84c"><video id="v_cam0" data-src="video/cam0.mp4" muted playsinline preload="auto"></video><em></em><span>RGB cam 0</span></div>
+  <div class="vc" style="--c:#c792ea"><video id="v_cam1" data-src="video/cam1.mp4" muted playsinline preload="auto"></video><em></em><span>RGB cam 1</span></div>
+  <div class="vc" style="--c:#e6e05a"><video id="v_cam2" data-src="video/cam2.mp4" muted playsinline preload="auto"></video><em></em><span>RGB cam 2</span></div>
+  <div class="vc" style="--c:#666"><video id="v_cam3" data-src="video/cam3.mp4" muted playsinline preload="auto"></video><em></em><span>RGB cam 3（未用）</span></div>
+  <div class="vc" style="--c:#4ea1ff"><video id="v_d754" data-src="video/d405_754.mp4" muted playsinline preload="auto"></video><em></em><span>D405-754</span></div>
+  <div class="vc" style="--c:#38c793"><video id="v_d845" data-src="video/d405_845.mp4" muted playsinline preload="auto"></video><em></em><span>D405-845</span></div>
  </div>
  <script>if(!new URLSearchParams(location.search).get('novid'))document.querySelectorAll('#vids video').forEach(v=>v.src=v.dataset.src);</script>
  <div id="side">
   <h1>海绵压痕 · 时序表面重建</h1>
+  <div style="display:flex;gap:10px;margin:4px 0 2px"><a href="method.html" style="color:var(--acc)">重建方法说明 →</a><a href="model.html" style="color:var(--acc)">触觉→形变模型与实验 →</a></div>
   <div class="note">pilot02 · 2140 帧 @ 6 Hz · D405-754 + D405-845 + RGB 0/1/2 (DA3) · 压头底面 = 测力计行程</div>
   <h2>当前帧</h2>
   <div class="kv" id="kv"></div>
@@ -58,7 +60,8 @@ canvas.chart{width:100%;display:block;background:#12151b;border:1px solid var(--
    <label><input type="checkbox" id="showpunch" checked> 压头</label>
    <label title="RGB(DA3) 与插值区域没有深度相机直接观测，可信度低"><input type="checkbox" id="fade" checked> 灰化非深度相机区域</label>
   </div>
-  <div class="legend" id="srcleg" style="display:none"></div><div class="note" id="srcshare" style="display:none"></div>
+  <div id="srcbox" style="display:none;margin-top:8px"><label>单独查看 <select id="iso"><option value="0">全部来源</option><option value="1">只有 D405-754</option><option value="2">只有 D405-845</option><option value="3">两台 D405 一致</option><option value="6">RGB cam 0</option><option value="7">RGB cam 1</option><option value="8">RGB cam 2</option><option value="5">插值</option><option value="4">压头底面</option></select></label>
+  <div class="legend" id="srcleg" style="flex-direction:column;gap:4px;margin-top:6px"></div><div class="note" id="srcshare" style="margin-top:6px"></div></div>
   <h2>说明</h2>
   <div class="note" id="notes"></div>
  </div>
@@ -97,6 +100,7 @@ geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('
 const baseIdx=Uint32Array.from(idx);geo.setIndex(new THREE.BufferAttribute(baseIdx.slice(),1));
 const tex=new THREE.TextureLoader().load('texture.jpg');tex.colorSpace=THREE.SRGBColorSpace;tex.flipY=false;
 const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.85,metalness:0});
+const flat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});   // unlit: source colours not washed out by shading
 const mesh=new THREE.Mesh(geo,mat);scene.add(mesh);
 const grid=new THREE.GridHelper(300,30,0x333944,0x22262e);grid.rotation.x=Math.PI/2;grid.position.set(cx,cy,-40);scene.add(grid);
 const P=meta.punch;const pw=P.x1-P.x0,pl=P.y1-P.y0,ph=P.height;
@@ -107,26 +111,29 @@ addEventListener('resize',()=>{resize();drawTS();drawProf();});resize();
 // colormaps
 function turbo(t){t=Math.min(1,Math.max(0,t));const r=0.13572138+t*(4.6153926+t*(-42.66032258+t*(132.13108234+t*(-152.94239396+t*59.28637943))));const g=0.09140261+t*(2.19418839+t*(4.84296658+t*(-14.18503333+t*(4.27729857+t*2.82956604))));const b=0.1066733+t*(12.64194608+t*(-60.58204836+t*(110.36276771+t*(-89.90310912+t*27.34824973))));return [r,g,b].map(v=>Math.min(1,Math.max(0,v)));}
 function magma(t){t=Math.min(1,Math.max(0,t));const s=[[0,0,.016],[.23,.06,.44],[.55,.16,.51],[.87,.29,.41],[.99,.57,.36],[.99,.99,.75]];const x=t*(s.length-1),i=Math.min(s.length-2,Math.floor(x)),f=x-i;return s[i].map((v,k)=>v+(s[i+1][k]-v)*f);}
-const SRCDEF={1:['#4ea1ff','D405-754'],2:['#38c793','D405-845'],3:['#7fe3e0','D405 754+845'],4:['#ff5c7a','压头底面'],5:['#888888','插值'],6:['#ffb84c','RGB cam 0'],7:['#c792ea','RGB cam 1'],8:['#e6e05a','RGB cam 2']};
+// spatial categorical map: only 3 hues pass all-pairs CVD checks -> the three depth classes get hues, the rest are greys; "单独查看" isolates any one source
+const SRCDEF={1:['#338ced','只有 D405-754'],2:['#e76624','只有 D405-845'],3:['#00a888','两台 D405 一致（取平均）'],6:['#a3a3a3','RGB cam 0 (DA3)'],7:['#a3a3a3','RGB cam 1 (DA3)'],8:['#a3a3a3','RGB cam 2 (DA3)'],5:['#5a5a5a','插值（无观测）'],4:['#ececec','压头底面（测力计）']};
+let iso=0;
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);const SC={};for(const k in SRCDEF)SC[k]=hex(SRCDEF[k][0]);
-$('srcleg').innerHTML=Object.values(SRCDEF).map(([c,n])=>`<span><i style="background:${c};height:10px"></i>${n}</span>`).join('');
+$('srcleg').innerHTML=Object.entries(SRCDEF).map(([k,[c,n]])=>`<span class="lg" data-k="${k}" style="cursor:pointer"><i style="background:${c};height:12px;width:12px;border-radius:3px"></i>${n}</span>`).join('');
+$('srcleg').querySelectorAll('.lg').forEach(el=>el.onclick=()=>{iso=iso==+el.dataset.k?0:+el.dataset.k;$('iso').value=iso;setFrame(cur);});
 let cmode='disp',zex=1.5,cur=0,playing=false,fade=true;
 const cb=$('cb').getContext('2d');function drawCB(){for(let x=0;x<180;x++){const c=cmode==='h'?turbo(x/179):magma(x/179);cb.fillStyle=`rgb(${c.map(v=>v*255|0)})`;cb.fillRect(x,0,1,10);}
- $('cbar').style.display=(cmode==='disp'||cmode==='h')?'':'none';$('cbtitle').textContent=cmode==='h'?'高度 z (mm)':'相对静止的下沉量 (mm)';$('cbmin').textContent=cmode==='h'?'-25':'0';$('cbmax').textContent=cmode==='h'?'5':'20';$('srcleg').style.display=$('srcshare').style.display=cmode==='src'?'':'none';}
+ $('cbar').style.display=(cmode==='disp'||cmode==='h')?'':'none';$('cbtitle').textContent=cmode==='h'?'高度 z (mm)':'相对静止的下沉量 (mm)';$('cbmin').textContent=cmode==='h'?'-25':'0';$('cbmax').textContent=cmode==='h'?'5':'20';$('srcbox').style.display=cmode==='src'?'':'none';}
 function setFrame(t){cur=Math.max(0,Math.min(T-1,t|0));const off=cur*N;const ind=[];
  for(let k=0;k<N;k++){const q=H[off+k];const ok=q!==-32768;const z=ok?q*0.1:NaN;pos[3*k+2]=ok?z*zex:-40;
-  let c;if(!ok)c=[0,0,0];else if(cmode==='disp'){const d=(isNaN(rest[k])?0:rest[k])-z;c=magma(d/20);}else if(cmode==='h')c=turbo((z+25)/30);else if(cmode==='src')c=SC[SRC[off+k]]||[.2,.2,.2];else c=[1,1,1];
+  let c;if(!ok)c=[0,0,0];else if(cmode==='disp'){const d=(isNaN(rest[k])?0:rest[k])-z;c=magma(d/20);}else if(cmode==='h')c=turbo((z+25)/30);else if(cmode==='src'){const v=SRC[off+k];c=iso?(v===iso?[1,.82,.2]:[.2,.21,.24]):(SC[v]||[.2,.2,.2]);}else c=[1,1,1];
   if(fade&&cmode!=='src'&&ok&&SRC[off+k]>=5){const g=.32;c=[c[0]*.35+g*.65,c[1]*.35+g*.65,c[2]*.35+g*.65];}
   col[3*k]=c[0];col[3*k+1]=c[1];col[3*k+2]=c[2];}
  // drop triangles touching nodata
  let m=0;for(let a=0;a<baseIdx.length;a+=3){const i0=baseIdx[a],i1=baseIdx[a+1],i2=baseIdx[a+2];if(H[off+i0]!==-32768&&H[off+i1]!==-32768&&H[off+i2]!==-32768){geo.index.array[m++]=i0;geo.index.array[m++]=i1;geo.index.array[m++]=i2;}}
  geo.setDrawRange(0,m);geo.index.needsUpdate=true;geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
- mat.map=cmode==='tex'?tex:null;mat.needsUpdate=true;
+ mat.map=cmode==='tex'?tex:null;mat.needsUpdate=true;mesh.material=cmode==='src'?flat:mat;
  const b=F.bottom[cur];punch.position.set((P.x0+P.x1)/2,(P.y0+P.y1)/2,(b??10)*zex+ph/2);punch.scale.z=1;
- if(cmode==='src'){const cnt={};let n=0;for(let k=0;k<N;k++){const v=SRC[off+k];if(v){cnt[v]=(cnt[v]||0)+1;n++;}}$('srcshare').textContent='本帧占比：'+Object.keys(SRCDEF).filter(k=>cnt[k]).map(k=>`${SRCDEF[k][1]} ${(100*cnt[k]/n).toFixed(1)}%`).join(' · ');}
+ if(cmode==='src'){const cnt={};let n=0;for(let k=0;k<N;k++){const v=SRC[off+k];if(v){cnt[v]=(cnt[v]||0)+1;n++;}}$('srcshare').innerHTML='本帧占比：<br>'+Object.keys(SRCDEF).filter(k=>cnt[k]).map(k=>`${SRCDEF[k][1]} <b>${(100*cnt[k]/n).toFixed(1)}%</b>`).join('<br>');}
  syncVideos();$('slider').value=cur;updatePanel();drawTS();drawProf();}
 const VIDS=[...document.querySelectorAll('#vids video')];
-function syncVideos(){const t=(cur+0.5)/6;for(const v of VIDS){if(v.readyState<1){v.dataset.want=t;continue;}if(v.seeking){v.dataset.want=t;continue;}if(Math.abs(v.currentTime-t)>0.05)v.currentTime=t;}}
+function syncVideos(){const t=(cur+0.5)/6;document.querySelectorAll('.vc em').forEach(e=>e.textContent='帧 '+cur);for(const v of VIDS){if(v.readyState<1){v.dataset.want=t;continue;}if(v.seeking){v.dataset.want=t;continue;}if(Math.abs(v.currentTime-t)>0.05)v.currentTime=t;}}
 for(const v of VIDS){v.addEventListener('seeked',()=>{const w=+v.dataset.want;if(w&&Math.abs(v.currentTime-w)>0.05){v.dataset.want='';v.currentTime=w;}});v.addEventListener('loadedmetadata',()=>{v.currentTime=(cur+0.5)/6;});v.parentElement.onclick=()=>v.parentElement.classList.toggle('big');}
 const fmt=(v,d=1)=>v==null?'—':v.toFixed(d);
 const phaseZh={free:'空闲',loading:'加载',hold:'保持',unloading:'卸载','':'—'};
@@ -162,6 +169,7 @@ $('cmode').onchange=e=>{cmode=e.target.value;drawCB();setFrame(cur);};
 $('zex').oninput=e=>{zex=+e.target.value;$('zexv').textContent=zex+'×';setFrame(cur);};
 $('showpunch').onchange=e=>{punch.visible=e.target.checked;};
 $('fade').onchange=e=>{fade=e.target.checked;setFrame(cur);};
+$('iso').onchange=e=>{iso=+e.target.value;setFrame(cur);};
 const jp=$('jump');jp.innerHTML='<option value="">跳到按压…</option>';const peaks={};for(let t=0;t<T;t++){const p=F.press[t];if(p>0&&(peaks[p]==null||(F.load[t]??0)>(F.load[peaks[p]]??0)))peaks[p]=t;}
 for(const p in peaks)jp.innerHTML+=`<option value="${peaks[p]}">按压 ${p} 峰值 (${fmt(F.load[peaks[p]],1)} N)</option>`;jp.onchange=e=>{if(e.target.value)setFrame(+e.target.value);};
 addEventListener('keydown',e=>{if(e.code==='Space'){$('play').click();e.preventDefault();}if(e.code==='ArrowRight')setFrame(cur+1);if(e.code==='ArrowLeft')setFrame(cur-1);});
