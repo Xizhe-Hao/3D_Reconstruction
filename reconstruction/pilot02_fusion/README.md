@@ -70,4 +70,5 @@ Paths point at the rsi-5090 layout (`/mnt/afs_engine/linrui/sensor_recon`).
 - Pages:
   - `index.html`: 3D reconstruction, per-camera source colouring with an isolate selector, and the 6 source videos;
   - `method.html`: how the reconstruction works;
+  - `compare3d.html`: 3D overlay of the model prediction (wireframe coloured by error, M control nodes as spheres) on the translucent measured surface, per test frame;
   - `model.html`: model design and results. Summary data is embedded; the per-frame comparison needs `heights.bin` and `model/pred_*.bin` next to it. Rebuild it from `model_template.html` by replacing `__DATA__`.
