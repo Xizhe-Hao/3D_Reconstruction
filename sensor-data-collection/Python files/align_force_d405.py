@@ -455,7 +455,10 @@ def main() -> int:
         inside = (t_tactile > span[0] + 1.5) & (t_tactile < span[1] - 1.0)
         # Baseline: the last seconds the crosshead was up before this hold (not a fixed
         # offset -- a hold can follow a slow ramp, or be split in two by a blip of creep).
-        rest = np.flatnonzero(covered & (travel_now < 0.3) & (t_tactile < span[0]))[-30:-3]
+        # Frames from before the export starts count too: the program's first hold follows
+        # the opening quick press without the crosshead going fully back up.
+        unloaded = (covered & (travel_now < 0.3)) | (t_tactile < t_e_capture[0] - 0.5)
+        rest = np.flatnonzero(unloaded & (t_tactile < span[0]))[-30:-3]
         if inside.sum() < 10 or len(rest) < 6:
             continue
         pads_now = np.median(adc[rest], 0) - adc[inside]                   # frame x pad, counts of drop
