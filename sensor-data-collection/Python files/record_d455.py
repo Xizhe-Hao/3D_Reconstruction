@@ -257,8 +257,25 @@ def record(args):
     shift = set_disparity_shift(args)
     config = configure(args)
     config.enable_record_to_file(str(bag))
-    pipeline = rs.pipeline()
-    profile = pipeline.start(config)
+    # A D405 sometimes starts and then delivers nothing (seen 2026-12-06 on two of the
+    # three); the next start works. Without this check the run records an empty bag.
+    for attempt in range(5):
+        pipeline = rs.pipeline()
+        try:
+            profile = pipeline.start(config)
+            if args.genlock:
+                break                         # frames only come once the triggers start
+            pipeline.wait_for_frames(4000)
+            break
+        except RuntimeError as exc:
+            print(f"no frames after start ({str(exc).splitlines()[0][:70]}); retrying", flush=True)
+            try:
+                pipeline.stop()
+            except RuntimeError:
+                pass
+            time.sleep(1.5)
+    else:
+        sys.exit("the camera delivers no frames after 5 starts; check its USB cable and port")
     device = profile.get_device()
     scale = apply_options(device, args)
     depth_profile = profile.get_stream(rs.stream.depth)
@@ -292,12 +309,17 @@ def record(args):
               "Blackfly capture now")
     frames_seen, domain, last_print = 0, None, time.time()
     depth_numbers = set()
-    started = time.time()
+    started = last_frame = time.time()
     try:
         while True:
             ok, frames = pipeline.try_wait_for_frames(1000)
             now = time.time()
+            if not ok and not args.genlock and now - last_frame > 3.0:
+                print(f"WARNING: no frames for {now - last_frame:.0f} s -- this recording has a gap",
+                      flush=True)
+                last_frame = now
             if ok:
+                last_frame = now
                 frames_seen += 1
                 depth = frames.get_depth_frame()
                 if depth:

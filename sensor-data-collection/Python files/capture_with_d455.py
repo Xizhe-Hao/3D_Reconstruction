@@ -30,9 +30,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def pump(stream, prefix):
+def pump(stream, prefix, ready):
     for line in iter(stream.readline, ""):
         print(f"{prefix}{line}", end="", flush=True)
+        if line.startswith("recording "):          # record_d455.py prints it once frames arrive
+            ready.set()
 
 
 def main() -> int:
@@ -68,7 +70,7 @@ def main() -> int:
 
     python = sys.executable
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    recorders = []                     # (serial or None, process)
+    recorders, readies = [], []        # (serial or None, process), (process, streaming event)
     for serial in (args.serials or [None]):
         tag = f"[{serial}] " if serial else "[d455] "
         process = subprocess.Popen(
@@ -77,10 +79,18 @@ def main() -> int:
              *(["--near"] if args.near else []), *args.d455_args.split()],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=flags,
             start_new_session=(os.name != "nt"))
-        threading.Thread(target=pump, args=(process.stdout, tag), daemon=True).start()
+        ready = threading.Event()
+        threading.Thread(target=pump, args=(process.stdout, tag, ready), daemon=True).start()
         recorders.append((serial, process))
+        readies.append((process, ready))
+    # A camera may need a few starts before it streams (record_d455.py retries); the
+    # capture must not begin before every recorder really has frames.
+    deadline = time.time() + 45.0
+    while time.time() < deadline and not all(r.is_set() or p.poll() is not None for p, r in readies):
+        time.sleep(0.2)
     time.sleep(args.warmup)
-    failed = [serial or "D455" for serial, process in recorders if process.poll() is not None]
+    failed = [serial or "D455" for (serial, process), (_, ready) in zip(recorders, readies)
+              if process.poll() is not None or not ready.is_set()]
     if failed:
         print(f"depth recording did not start for {', '.join(failed)}; see the lines above.")
         stop_file.touch()

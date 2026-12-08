@@ -43,7 +43,14 @@ def capture_times(session: Path) -> list[tuple[int, int]]:
     folders = sorted(session.glob("camera_*_*"))
     folders = [f for f in folders if f.is_dir()]
     if not folders:
-        raise SystemExit(f"no camera_* folders in {session}")
+        # A capture without Blackflys (capture_d405s_tactile.py): the tactile frames
+        # are the time base, numbered by their frame_index.
+        tactile = session / "sensor_raw.csv"
+        if not tactile.exists():
+            raise SystemExit(f"no camera_* folders and no sensor_raw.csv in {session}")
+        with tactile.open(newline="", encoding="utf-8") as handle:
+            return [(int(row["frame_index"]), int(row["host_received_ns"]))
+                    for row in csv.DictReader(handle)]
     for folder in folders:
         with (folder / "frames.csv").open(newline="", encoding="utf-8") as handle:
             for row in csv.DictReader(handle):
