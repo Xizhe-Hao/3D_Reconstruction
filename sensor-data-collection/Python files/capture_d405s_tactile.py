@@ -40,6 +40,7 @@ import argparse
 import csv
 import json
 import queue
+import shutil
 import signal
 import struct
 import sys
@@ -235,6 +236,12 @@ def main() -> int:
                              "each tactile frame is saved, so this sets the timing error (half a "
                              "period at most), not the amount of data")
     parser.add_argument("--frames", type=int, default=0, help="stop after this many tactile frames; 0 = Ctrl+C")
+    parser.add_argument("--sponge", default=None, help="sample name, e.g. A; written to session.json")
+    parser.add_argument("--indenter", default=None, help="indenter name, e.g. flat6; written to session.json")
+    parser.add_argument("--position", default=None, help="where it presses, e.g. r2_left; written to session.json")
+    parser.add_argument("--note", default=None, help="free text for session.json")
+    parser.add_argument("--stop-file", type=Path, default=None,
+                        help="stop as soon as this file exists (the same as Ctrl+C)")
     args = parser.parse_args()
 
     serials = args.serials or sorted(d.get_info(rs.camera_info.serial_number)
@@ -243,8 +250,20 @@ def main() -> int:
         sys.exit("no RealSense camera connected")
     width, height = (int(v) for v in args.size.lower().split("x"))
     output = args.output.expanduser().resolve()
-    session = output / datetime.now().strftime("capture_%Y%m%d_%H%M%S")
+    condition = {"sponge": args.sponge, "indenter": args.indenter, "position": args.position, "note": args.note}
+    tag = "".join("_" + "".join(c if c.isalnum() or c == "-" else "-" for c in str(v))
+                  for v in (args.sponge, args.indenter, args.position) if v)
+    session = output / (datetime.now().strftime("capture_%Y%m%d_%H%M%S") + tag)
     session.mkdir(parents=True)
+    # The calibration in force goes with the session: the world frame changes at every re-calibration.
+    calibration_dir = Path(__file__).resolve().parents[2] / "calibration"
+    for number in serials:
+        world_file = calibration_dir / f"d405_world_{number}.json"
+        if world_file.is_file():
+            (session / "calibration").mkdir(exist_ok=True)
+            shutil.copy2(world_file, session / "calibration" / world_file.name)
+        else:
+            print(f"WARNING: D405 {number} has no calibration/{world_file.name}; it is recorded but cannot be fused.")
     print(f"Session directory: {session}")
 
     cameras = [Camera(s, session / f"d405_{s}", width, height, args.fps) for s in serials]
@@ -270,6 +289,15 @@ def main() -> int:
     port.reset_input_buffer()
     stopping = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stopping.set())
+    if args.stop_file:                               # collect_app.py stops a capture by creating this file
+
+        def watch_stop_file():
+            while not stopping.is_set():
+                if args.stop_file.exists():
+                    stopping.set()
+                time.sleep(0.2)
+
+        threading.Thread(target=watch_stop_file, daemon=True).start()
     frames = bad = backlog_peak = 0
     pads: list[list[int]] = []
     request_index = -1
@@ -349,7 +377,7 @@ def main() -> int:
         "sensor_protocol": "ESP32 AD7466 raw 32x32, 'w' per frame",
         "sensor_correction": {"enabled": False, "raw_file": "sensor_raw.csv"},
         "time_base": "tactile host_received_ns (no Blackfly); sensor_timing.csv has the request times",
-        "sensor_stats": stats, "d405_serials": serials, "d405_size": args.size, "d405_fps": args.fps,
+        "condition": condition, "sensor_stats": stats, "d405_serials": serials, "d405_size": args.size, "d405_fps": args.fps,
         "d405": summaries, "save_backlog_peak": backlog_peak,
         "suspected_dead_lines": suspects}, indent=2), encoding="utf-8")
 

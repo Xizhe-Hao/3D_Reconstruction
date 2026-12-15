@@ -59,7 +59,7 @@ REPO_ROOT = HERE.parents[1]
 sys.path.insert(0, str(REPO_ROOT / "reconstruction" / "scripts"))
 from fuse_d405s import camera_points, cell_heights, load_worlds  # noqa: E402
 
-ROI, CELL = [-100.0, 200.0, -235.0, 100.0], 2.0
+ROI, CELL = [-100.0, 300.0, -235.0, 100.0], 2.0
 
 
 # ------------------------------------------------------------------ inputs
@@ -264,7 +264,8 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("session", type=Path)
     parser.add_argument("export", type=Path)
-    parser.add_argument("--calibration", type=Path, default=REPO_ROOT / "calibration")
+    parser.add_argument("--calibration", type=Path, default=None,
+                        help="default: the session's own calibration/ folder, else the repository's")
     parser.add_argument("--reference-s", type=float, default=4.0,
                         help="seconds at the start of the capture with the indenter off the sample")
     parser.add_argument("--average-s", type=float, default=0.33, help="window of the load label")
@@ -275,6 +276,10 @@ def main() -> int:
     session = args.session.expanduser().resolve()
     out = session / "force_alignment"
     out.mkdir(exist_ok=True)
+    if args.calibration is None:
+        own = session / "calibration"
+        args.calibration = own if any(own.glob("d405_world_*.json")) else REPO_ROOT / "calibration"
+    print(f"calibration: {args.calibration}")
     worlds = {s: w for s, w in load_worlds(args.calibration).items() if (session / f"d405_{s}").is_dir()}
     if not worlds:
         sys.exit("the session has no d405_<serial> folder of a calibrated camera")

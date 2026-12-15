@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tactile Capture Studio</title>
+<style>
+  :root { --bg:#0b1020; --bg2:#0f1630; --card:#151d38; --card2:#1a2444; --line:#27325a; --ink:#e8ecf8; --muted:#8e9ac0;
+          --accent:#5b8cff; --accent2:#9b6bff; --green:#3ddc97; --amber:#ffb84d; --red:#ff5d73; --cyan:#3fd0ff; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif; color:var(--ink);
+         background:radial-gradient(1200px 600px at 10% -10%, #1b2760 0%, transparent 60%),
+                    radial-gradient(900px 500px at 100% 0%, #2a1b5a 0%, transparent 55%), var(--bg); background-attachment:fixed; }
+  ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:#2b3766; border-radius:5px; }
+  header { height:64px; padding:0 24px; display:flex; align-items:center; gap:18px; border-bottom:1px solid var(--line);
+           background:rgba(11,16,32,.75); backdrop-filter:blur(10px); position:sticky; top:0; z-index:10; }
+  .logo { width:30px; height:30px; border-radius:9px; background:linear-gradient(135deg,var(--accent),var(--accent2));
+          display:grid; grid-template-columns:repeat(2,6px); gap:4px; place-content:center; }
+  .logo i { width:6px; height:6px; border-radius:2px; background:#fff; opacity:.92; }
+  h1 { font-size:17px; margin:0; letter-spacing:.2px; } h2 { font-size:13px; margin:0 0 10px; color:var(--muted); font-weight:600;
+       text-transform:uppercase; letter-spacing:.9px; }
+  .muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:ui-monospace,Consolas,monospace; }
+  .grow { flex:1; }
+  .progress { display:flex; align-items:center; gap:10px; }
+  .track { width:220px; height:8px; border-radius:4px; background:#222c52; overflow:hidden; display:flex; }
+  .track i { height:100%; display:block; transition:width .4s; }
+  button { font:inherit; color:var(--ink); padding:7px 14px; border-radius:9px; border:1px solid var(--line); background:var(--card2);
+           cursor:pointer; transition:.15s; white-space:nowrap; }
+  button:hover:not(:disabled) { border-color:var(--accent); transform:translateY(-1px); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { border:0; background:linear-gradient(135deg,var(--accent),var(--accent2)); font-weight:600;
+                   box-shadow:0 6px 18px rgba(91,140,255,.35); }
+  button.stop { border:0; background:linear-gradient(135deg,#ff5d73,#ff8a4d); font-weight:600; box-shadow:0 6px 18px rgba(255,93,115,.35); }
+  button.big { padding:12px 22px; font-size:15px; border-radius:12px; }
+  button.ghost { background:transparent; } button.tiny { padding:3px 9px; font-size:12px; border-radius:7px; }
+  .layout { display:grid; grid-template-columns:430px 1fr; gap:18px; padding:18px 24px 40px; max-width:1720px; margin:auto; }
+  .card { background:linear-gradient(180deg,var(--card),#121934); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .side { position:sticky; top:82px; align-self:start; max-height:calc(100vh - 100px); display:flex; flex-direction:column; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tab { flex:1; padding:9px 8px; border-radius:11px; border:1px solid var(--line); background:var(--card2); cursor:pointer; text-align:center; }
+  .tab.on { border-color:transparent; background:linear-gradient(135deg,rgba(91,140,255,.28),rgba(155,107,255,.28)); box-shadow:inset 0 0 0 1px var(--accent); }
+  .tab b { display:block; font-size:14px; } .tab span { font-size:11px; color:var(--muted); }
+  .list { overflow:auto; margin:0 -6px; padding:0 6px; }
+  .item { display:flex; gap:11px; align-items:center; padding:8px 9px; border-radius:12px; cursor:pointer; border:1px solid transparent; }
+  .item:hover { background:rgba(255,255,255,.035); }
+  .item.sel { background:rgba(91,140,255,.13); border-color:rgba(91,140,255,.55); }
+  .item .num { width:20px; text-align:right; color:var(--muted); font-size:11px; }
+  .item .ttl { font-weight:600; } .item .sub { font-size:12px; color:var(--muted); }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:20px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+  .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .p-none { color:var(--muted); background:rgba(142,154,192,.12); } .p-rec { color:var(--red); background:rgba(255,93,115,.14); }
+  .p-wait { color:var(--amber); background:rgba(255,184,77,.13); } .p-run { color:var(--cyan); background:rgba(63,208,255,.13); }
+  .p-ok { color:var(--green); background:rgba(61,220,151,.13); } .p-bad { color:var(--red); background:rgba(255,93,115,.14); }
+  .p-rec::before, .p-run::before { animation:blink 1s infinite; } @keyframes blink { 50% { opacity:.2; } }
+  .hero { display:grid; grid-template-columns:330px 1fr; gap:22px; align-items:start; }
+  .map { background:#0d1430; border:1px solid var(--line); border-radius:14px; padding:8px; }
+  .hero h3 { margin:2px 0 2px; font-size:24px; letter-spacing:.2px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
+  .chip { padding:5px 12px; border-radius:10px; background:var(--card2); border:1px solid var(--line); font-size:13px; }
+  .chip b { color:var(--muted); font-weight:500; margin-right:6px; }
+  .steps { display:flex; gap:0; margin:14px 0 16px; }
+  .step { flex:1; position:relative; padding-top:22px; font-size:12px; color:var(--muted); text-align:center; }
+  .step::before { content:""; position:absolute; top:6px; left:0; right:0; height:3px; background:#232d55; }
+  .step::after { content:""; position:absolute; top:1px; left:50%; margin-left:-7px; width:13px; height:13px; border-radius:50%;
+                 background:#232d55; border:2px solid var(--bg2); }
+  .step.done { color:var(--ink); } .step.done::before, .step.done::after { background:var(--green); }
+  .step.now { color:var(--ink); font-weight:600; } .step.now::after { background:var(--accent); box-shadow:0 0 0 5px rgba(91,140,255,.25); }
+  .callout { padding:12px 14px; border-radius:12px; background:rgba(91,140,255,.1); border:1px solid rgba(91,140,255,.35); margin-bottom:14px; }
+  .callout.warn { background:rgba(255,93,115,.09); border-color:rgba(255,93,115,.4); }
+  .callout.good { background:rgba(61,220,151,.08); border-color:rgba(61,220,151,.35); }
+  .timer { font-size:44px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:1px; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  pre { margin:10px 0 0; padding:10px 12px; background:#080c1c; color:#b9c4ea; border:1px solid var(--line); border-radius:10px; font-size:11.5px;
+        max-height:210px; overflow:auto; white-space:pre-wrap; }
+  .gallery { display:grid; grid-template-columns:repeat(11,1fr); gap:8px; }
+  .ind { border:1px solid var(--line); border-radius:12px; padding:6px 4px 7px; text-align:center; background:var(--card2); opacity:.62; transition:.2s; }
+  .ind.on { opacity:1; border-color:var(--accent); box-shadow:0 0 0 2px rgba(91,140,255,.3), 0 8px 22px rgba(91,140,255,.22); transform:translateY(-2px); }
+  .ind.missing { border-style:dashed; } .ind b { display:block; font-size:13px; } .ind span { font-size:10.5px; color:var(--muted); display:block; line-height:1.25; }
+  .stats { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-bottom:12px; }
+  .stat { background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .stat b { display:block; font-size:20px; font-variant-numeric:tabular-nums; } .stat span { font-size:11px; color:var(--muted); }
+  .stat.bad b { color:var(--red); }
+  img.plot { width:100%; border-radius:12px; border:1px solid var(--line); background:#fff; }
+  table.holds { border-collapse:collapse; margin-top:10px; font-size:12px; } table.holds td, table.holds th { padding:3px 11px; text-align:right; }
+  table.holds th { text-align:left; color:var(--muted); font-weight:500; }
+  .thumbs { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; } .thumbs img { width:100%; border-radius:10px; display:block; }
+  .thumbs figure { margin:0; } .thumbs figcaption { font-size:11px; color:var(--muted); margin-top:3px; }
+  .warnline { color:var(--red); font-size:12.5px; margin-top:4px; }
+  .stack > * + * { margin-top:16px; }
+  .modal { position:fixed; inset:0; background:rgba(5,8,18,.72); backdrop-filter:blur(4px); display:none; place-items:center; z-index:50; }
+  .modal.show { display:grid; } .sheet { width:min(880px,94vw); max-height:92vh; overflow:auto; }
+  /* sensor check: the look of test/tactile_demo.py */
+  .demo { width:min(1180px,96vw); max-height:94vh; overflow:auto; background:#0f1419; border:1px solid #2b3846; border-radius:18px;
+          padding:26px 30px 18px; color:#e6edf3; box-shadow:0 30px 80px rgba(0,0,0,.6); }
+  .dhead { display:flex; align-items:center; gap:16px; margin-bottom:18px; }
+  .dtitle { font-size:28px; font-weight:700; letter-spacing:-.01em; } .dsub { color:#8b98a5; font-size:13.5px; margin-top:4px; }
+  .dconn { font-size:13.5px; color:#8b98a5; white-space:nowrap; }
+  .dbody { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:44px; align-items:start; }
+  .dgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .dpad { position:relative; aspect-ratio:1; border-radius:15%; background:#1b2633; border:1.5px solid #2b3846; display:grid; place-items:center; }
+  .dpad .nm { position:absolute; top:9%; left:10%; font-size:11px; color:#8b98a5; }
+  .dpad .val { font-size:clamp(20px,2.6vw,34px); font-weight:700; font-variant-numeric:tabular-nums; }
+  .dpad .adc { position:absolute; bottom:9%; left:0; right:0; text-align:center; font-size:11px; color:#8b98a5; font-variant-numeric:tabular-nums; }
+  .dpad .ok { position:absolute; top:7%; right:10%; font-size:13px; font-weight:700; color:#3fb950; opacity:0; transition:opacity .2s; }
+  .dpad.seen .ok { opacity:1; }
+  .dstatus { font-size:32px; font-weight:700; line-height:1.15; min-height:38px; } .dsub2 { color:#8b98a5; font-size:17px; margin-top:8px; min-height:26px; }
+  .dlabel { display:flex; justify-content:space-between; color:#8b98a5; font-size:11.5px; letter-spacing:.04em; margin-top:30px; }
+  .dlabel span:last-child { color:#e6edf3; font-size:13.5px; letter-spacing:0; }
+  .dbar { height:26px; margin-top:8px; background:#161d26; border:1px solid #2b3846; border-radius:3px; overflow:hidden; } .dbar div { height:100%; width:0; }
+  .dscale { display:flex; justify-content:space-between; color:#8b98a5; font-size:11.5px; margin-top:6px; }
+  #dTrace { width:100%; height:110px; margin-top:8px; background:#161d26; border:1px solid #2b3846; border-radius:3px; display:block; }
+  .dcount { margin-top:16px; font-size:14.5px; color:#8b98a5; } .dcount b { color:#e6edf3; } .dcount.good b { color:#3fb950; }
+  .dhint { color:#8b98a5; font-size:12.5px; } .dkeys { color:#8b98a5; font-size:12px; margin-top:20px; white-space:pre-wrap; }
+  .demo button { background:#161d26; border:1px solid #2b3846; color:#e6edf3; } .demo button:hover { background:#2b3846; }
+  @media (max-width:900px) { .dbody { grid-template-columns:1fr; gap:22px; } }
+  input[type=text], input[type=number], select { font:inherit; color:var(--ink); background:#0d1430; border:1px solid var(--line); border-radius:8px; padding:6px 9px; width:100%; }
+  label.f { display:block; font-size:12px; color:var(--muted); } label.f > * { margin-top:4px; }
+  .form { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  #toasts { position:fixed; right:22px; bottom:22px; display:flex; flex-direction:column; gap:8px; z-index:99; }
+  .toast { padding:11px 16px; border-radius:11px; background:#231a33; border:1px solid var(--red); max-width:420px; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+  .toast.ok { border-color:var(--green); background:#13281f; }
+  details summary { cursor:pointer; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i></i><i></i><i></i><i></i></div>
+  <div><h1>Tactile Capture Studio</h1><div class="muted small mono" id="root"></div></div>
+  <div class="grow"></div>
+  <div class="progress" id="progress"></div>
+  <div id="alignStatus" class="small"></div>
+  <button id="sensorBtn">Sensor check</button>
+  <button id="alignAll">Align all uploaded</button>
+</header>
+<div class="layout">
+  <div class="card side">
+    <div class="tabs" id="tabs"></div>
+    <div class="list" id="list"></div>
+    <div style="margin-top:10px"><button class="ghost tiny" id="addBtn">+ Add a condition</button></div>
+  </div>
+  <div class="stack">
+    <div class="card" id="hero"></div>
+    <div class="card"><h2>Indenters</h2><div class="gallery" id="gallery"></div></div>
+    <div id="result"></div>
+    <div class="card" id="others" style="display:none"></div>
+  </div>
+</div>
+
+<div class="modal" id="sensorModal"><div class="demo">
+  <div class="dhead">
+    <div><div class="dtitle">Tactile Sensor</div>
+      <div class="dsub">4 × 4 pressure-sensing array  ·  16 pads  ·  press anywhere and watch it light up</div></div>
+    <span class="grow"></span><span id="dConn" class="dconn"></span><button id="sClose">Done</button>
+  </div>
+  <div class="dbody">
+    <div class="dgrid" id="dGrid"></div>
+    <div class="dside">
+      <div id="dStatus" class="dstatus"></div>
+      <div id="dSub" class="dsub2"></div>
+      <div class="dlabel"><span>PRESSURE</span><span id="dPercent"></span></div>
+      <div class="dbar"><div id="dBar"></div></div>
+      <div class="dscale"><span>light</span><span>medium</span><span>firm</span></div>
+      <div class="dlabel" style="margin-top:22px"><span>LAST 10 SECONDS</span></div>
+      <canvas id="dTrace" width="720" height="200"></canvas>
+      <div id="dCount" class="dcount"></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:14px"><button id="sZero">Re-zero</button><span id="dHint" class="dhint"></span></div>
+    </div>
+  </div>
+  <div class="dkeys">Space re-zero   ·   Up/Down sensitivity   ·   H / V / T flip the view   ·   Esc close</div>
+</div></div>
+
+<div class="modal" id="planModal"><div class="card sheet" style="width:min(760px,94vw)">
+  <h3 style="margin:0 0 12px;font-size:20px" id="planTitle">Add a condition</h3>
+  <div style="display:grid;grid-template-columns:300px 1fr;gap:18px">
+    <div><div class="map" id="planMap" style="cursor:crosshair"></div><div class="muted small" style="margin-top:6px">Click the map to move the indenter (snaps to a quarter of the pad pitch).</div></div>
+    <div>
+      <div class="form">
+        <label class="f">Sponge<input type="text" id="fSponge"></label>
+        <label class="f">Indenter<select id="fIndenter"></select></label>
+        <label class="f">Position name<input type="text" id="fPosition" placeholder="e.g. r3c2"></label>
+        <label class="f">x, mm<input type="number" id="fX" step="0.5"></label>
+        <label class="f">y, mm<input type="number" id="fY" step="0.5"></label>
+        <label class="f">Rotation, deg<input type="number" id="fRot" step="15"></label>
+      </div>
+      <label class="f" style="margin-top:10px">Note<input type="text" id="fDesc"></label>
+      <div class="muted small" style="margin-top:8px">Position names such as <span class="mono">center</span>, <span class="mono">r2_left</span>, <span class="mono">r3c2</span> or <span class="mono">r2_on_pads</span> place the indenter by themselves when x and y are left empty.</div>
+      <div class="actions" style="margin-top:16px"><button class="primary" id="planSave">Save</button><button id="planCancel">Cancel</button>
+        <span class="grow"></span><button class="ghost tiny" id="planRemove" style="color:var(--red)">Remove from plan</button></div>
+    </div>
+  </div>
+</div></div>
+<input type="file" id="file" accept=".csv" style="display:none">
+<div id="toasts"></div>
+
+<script>
+let S = null, sponge = null, sel = null, uploadFor = null, trimReports = {}, thinPref = {}, lastKey = "", editing = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
+const clock = s => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
+function toast(text, ok) { const t = document.createElement("div"); t.className = "toast" + (ok ? " ok" : ""); t.textContent = text;
+  $("toasts").appendChild(t); setTimeout(() => t.remove(), ok ? 2600 : 7000); }
+async function post(path, data, quiet) {
+  const r = await fetch(path, {method: "POST", body: JSON.stringify(data || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !quiet) toast(j.error || "Something went wrong");
+  await refresh(true);
+  return r.ok ? j : null;
+}
+
+/* ---------- drawings ---------- */
+const padXY = i => (i - 2.5) * (S?.pitch || 21.5);
+function shapeParts(ind) {            // contact faces in mm around the indenter centre
+  const d = S.indenters[ind]; if (!d) return [];
+  if (d.shape === "rect") return [{t: "rect", w: d.w, h: d.h}];
+  if (d.shape === "triangle") { const R = d.side / Math.sqrt(3); return [{t: "poly", pts: [[R, 0], [-R / 2, d.side / 2], [-R / 2, -d.side / 2]]}]; }
+  if (d.shape === "pair") return [{t: "circle", r: d.d / 2, cx: -d.gap / 2}, {t: "circle", r: d.d / 2, cx: d.gap / 2}];
+  return [{t: "circle", r: d.d / 2, cx: 0, sphere: d.shape === "sphere"}];
+}
+function inside(part, px, py) {       // does a pad centred at (px, py) lie under the face? (pad half-size as margin)
+  if (part.t === "rect") return Math.abs(px) <= part.w / 2 + 2 && Math.abs(py) <= part.h / 2 + 2;
+  if (part.t === "circle") return Math.hypot(px - part.cx, py) <= part.r + 2;
+  const xs = part.pts.map(p => p[0]), ys = part.pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  return px >= x0 - 2 && px <= x1 + 2 && Math.abs(py) <= Math.max(...ys) * (x1 - px) / (x1 - x0) + 2;
+}
+function shapeSvg(ind, x, y, rot, id) {
+  let h = `<g transform="translate(${x} ${y}) rotate(${rot || 0})">`;
+  const parts = shapeParts(ind);
+  if (parts.length === 2) h += `<line x1="${parts[0].cx}" x2="${parts[1].cx}" y1="0" y2="0" stroke="url(#g${id})" stroke-width="2.2" stroke-dasharray="3 2" opacity=".7"/>`;
+  for (const p of parts) {
+    const style = `fill="url(#g${id})" fill-opacity=".5" stroke="#b9ccff" stroke-width="1.1"`;
+    if (p.t === "rect") h += `<rect x="${-p.w / 2}" y="${-p.h / 2}" width="${p.w}" height="${p.h}" rx="1.2" ${style}/>`;
+    else if (p.t === "poly") h += `<polygon points="${p.pts.map(q => q.join(",")).join(" ")}" stroke-linejoin="round" ${style}/>`;
+    else h += `<circle cx="${p.cx}" r="${p.r}" ${style}/>` + (p.sphere ? `<circle cx="${p.cx}" r="${p.r * .45}" fill="#fff" fill-opacity=".28"/><circle cx="${p.cx}" r="${p.r * .72}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".6" stroke-dasharray="1.5 1.5"/>` : "");
+  }
+  return h + `<circle r="1.3" fill="#fff"/></g>`;
+}
+function padMap(row, opts = {}) {
+  const id = opts.id || ("m" + row.id), big = !!opts.big, rad = (row.rot || 0) * Math.PI / 180, parts = shapeParts(row.indenter);
+  let h = `<svg viewBox="-56 -56 112 112" width="100%" style="display:block"><defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b8cff"/><stop offset="1" stop-color="#b06bff"/></linearGradient></defs>
+    <rect x="-46" y="-46" width="92" height="92" rx="7" fill="#131c40" stroke="#2c3970" stroke-width=".8"/>`;
+  for (let r = 1; r <= 4; r++) for (let c = 1; c <= 4; c++) {
+    const px = padXY(c), py = padXY(r), dx = px - row.x, dy = py - row.y;
+    const lx = dx * Math.cos(-rad) - dy * Math.sin(-rad), ly = dx * Math.sin(-rad) + dy * Math.cos(-rad);
+    const hit = row.indenter && parts.some(p => inside(p, lx, ly));
+    h += `<rect x="${px - 4}" y="${py - 4}" width="8" height="8" rx="1.3" fill="${hit ? "#ffd166" : "#55628f"}"/>`;
+  }
+  if (big) for (let i = 1; i <= 4; i++) h += `<text x="-51" y="${padXY(i) + 1.6}" font-size="4.4" fill="#8e9ac0" text-anchor="middle">R${i}</text>
+      <text x="${padXY(i)}" y="-49" font-size="4.4" fill="#8e9ac0" text-anchor="middle">C${i}</text>`;
+  if (row.indenter) h += shapeSvg(row.indenter, row.x, row.y, row.rot, id);
+  if (big && row.indenter) h += `<line x1="${row.x}" y1="-46" x2="${row.x}" y2="46" stroke="#fff" stroke-opacity=".13" stroke-width=".4"/>
+      <line x1="-46" y1="${row.y}" x2="46" y2="${row.y}" stroke="#fff" stroke-opacity=".13" stroke-width=".4"/>`;
+  return h + "</svg>";
+}
+function indIcon(k) {
+  return `<svg viewBox="-42 -30 84 60" width="100%"><defs><linearGradient id="gi${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b8cff"/><stop offset="1" stop-color="#b06bff"/></linearGradient></defs>${shapeSvg(k, 0, 0, 0, "i" + k)}</svg>`;
+}
+
+/* ---------- state helpers ---------- */
+const sessionsOf = row => S.sessions.filter(s => !s.discarded && s.sponge === row.sponge && s.indenter === row.indenter && s.position === row.position);
+function rowState(row) {
+  if (S.capture.running && S.capture.info.row === row.id) return ["recording", null];
+  const list = sessionsOf(row);
+  return list.length ? [list[list.length - 1].state, list[list.length - 1]] : ["none", null];
+}
+const PILL = { none: ["To do", "p-none"], recording: ["Recording", "p-rec"], recorded: ["Needs force CSV", "p-wait"], align_queued: ["Queued", "p-wait"],
+  aligning: ["Aligning", "p-run"], align_failed: ["Align failed", "p-bad"], aligned: ["Done", "p-ok"], unreadable: ["Unreadable", "p-bad"] };
+const pill = st => { const p = PILL[st] || [st, "p-none"]; return `<span class="pill ${p[1]}">${p[0]}</span>`; };
+const indName = k => S.indenters[k]?.label || "";
+
+function render() {
+  $("root").textContent = S.root;
+  const sponges = [...new Set(S.plan.map(r => r.sponge))];
+  if (!sponge || !sponges.includes(sponge)) sponge = sponges[0];
+  if (S.capture.running) { const r = S.plan.find(r => r.id === S.capture.info.row); if (r) { sel = r.id; sponge = r.sponge; } }
+  const rows = S.plan.filter(r => r.sponge === sponge);
+  if (!S.plan.some(r => r.id === sel)) sel = (rows.find(r => rowState(r)[0] !== "aligned") || rows[0])?.id;
+  const row = S.plan.find(r => r.id === sel);
+
+  let done = 0, rec = 0;
+  S.plan.forEach(r => { const st = rowState(r)[0]; if (st === "aligned") done++; else if (st !== "none") rec++; });
+  const n = S.plan.length || 1;
+  $("progress").innerHTML = `<div class="small"><b>${done}</b> <span class="muted">of ${S.plan.length} done</span>${rec ? ` · <span style="color:var(--amber)">${rec} in progress</span>` : ""}</div>
+    <div class="track"><i style="width:${100 * done / n}%;background:linear-gradient(90deg,var(--green),#7af0c0)"></i><i style="width:${100 * rec / n}%;background:var(--amber)"></i></div>`;
+  const a = S.align;
+  $("alignStatus").innerHTML = a.running ? `<span class="pill p-run">Aligning</span> <span class="muted" data-since="${a.info.started}"></span>${a.queue.length ? ` <span class="muted">+${a.queue.length} queued</span>` : ""}`
+    : (a.queue.length ? `<span class="pill p-wait">${a.queue.length} queued</span>` : "");
+
+  $("tabs").innerHTML = sponges.map(s => { const rs = S.plan.filter(r => r.sponge === s), ok = rs.filter(r => rowState(r)[0] === "aligned").length;
+    return `<div class="tab ${s === sponge ? "on" : ""}" onclick="pickSponge('${esc(s)}')"><b>Sponge ${esc(s)}</b><span>${ok} / ${rs.length} done</span></div>`; }).join("");
+  const keep = $("list").scrollTop;
+  $("list").innerHTML = rows.map((r, i) => { const [st, s] = rowState(r);
+    const flag = s && ((s.problems || []).length || (s.aligned && s.aligned.flags.length));
+    return `<div class="item ${r.id === sel ? "sel" : ""}" onclick="pick(${r.id})"><span class="num">${i + 1}</span>
+      <div style="width:50px;flex:none">${padMap(r)}</div>
+      <div class="grow" style="min-width:0"><div class="ttl">${esc(r.indenter)} <span class="muted" style="font-weight:400">${esc(indName(r.indenter))}</span></div>
+      <div class="sub mono">${esc(r.position)}</div></div>
+      <div style="text-align:right">${pill(st)}${flag ? `<div class="small" style="color:var(--red)">check</div>` : ""}</div></div>`; }).join("");
+  $("list").scrollTop = keep;
+
+  $("gallery").innerHTML = Object.entries(S.indenters).map(([k, d]) => `<div class="ind ${row && row.indenter === k ? "on" : ""} ${d.printed ? "" : "missing"}">
+      ${indIcon(k)}<b>${k}</b><span>${esc(d.label)}</span><span>${d.printed ? (d.area ? d.area + " mm²" : "area grows") : "not printed"}</span></div>`).join("");
+
+  $("hero").innerHTML = row ? hero(row) : `<span class="muted">The plan is empty. Add a condition on the left.</span>`;
+  const s = row ? rowState(row)[1] : null;
+  $("result").innerHTML = s ? result(s, sessionsOf(row)) : "";
+
+  const known = new Set(S.plan.map(r => r.sponge + "|" + r.indenter + "|" + r.position));
+  const extra = S.sessions.filter(s => s.discarded || !known.has(s.sponge + "|" + s.indenter + "|" + s.position));
+  $("others").style.display = extra.length ? "" : "none";
+  $("others").innerHTML = "<h2>Other recordings in this folder</h2>" + extra.map(s => `<div class="small" style="margin:4px 0"><span class="mono">${esc(s.name)}</span>
+     <span class="muted">${s.discarded ? "discarded" : "its condition is not in the plan"}</span>
+     ${s.discarded ? `<button class="tiny" onclick="post('/api/discard',{session:'${s.name}',discarded:false})">Restore</button>` : ""}</div>`).join("");
+  tick();
+}
+
+function hero(row) {
+  const [st, s] = rowState(row), c = S.capture, mine = c.running && c.info.row === row.id, busy = c.running && !mine;
+  const at = {none: 0, recording: 1, recorded: 2, align_queued: 3, aligning: 3, align_failed: 2, aligned: 4}[st] ?? 0;
+  const steps = ["Set up", "Record", "Upload force CSV", "Align", "Done"].map((t, i) => `<div class="step ${i < at || st === "aligned" ? "done" : i === at ? "now" : ""}">${t}</div>`).join("");
+  let body = "";
+  if (st === "none") {
+    body = `<div class="callout">Mount indenter <b>${esc(row.indenter)}</b> and move it over the spot shown on the map. Then start the recording, wait for the four cameras, and run the Mark-10 program.</div>
+      <div class="actions"><button class="primary big" ${busy ? "disabled" : ""} onclick="startCapture(${row.id},0)">● Start recording</button>
+      <button onclick="openSensor()" ${c.running ? "disabled" : ""}>Sensor check first</button>${busy ? `<span class="muted small">Another condition is recording.</span>` : ""}</div>`;
+  } else if (st === "recording") {
+    const live = c.info.recording_since;
+    body = `<div style="display:flex;gap:22px;align-items:center;margin-bottom:12px"><div class="timer" ${live ? `data-since="${live}"` : ""}>${live ? "" : "…"}</div>
+      <div><div style="font-weight:600;font-size:16px">${live ? "Recording. Run the Mark-10 program now." : "Starting the cameras…"}</div>
+      <div class="muted small">${live ? "Press Stop when the program has finished and the crosshead is back up." : "Wait until all four cameras are streaming before you start the Mark-10 program."}</div></div>
+      <span class="grow"></span><button class="stop big" onclick="post('/api/capture/stop')">■ Stop and save</button></div><pre>${esc(c.log.join("\n"))}</pre>`;
+  } else {
+    const cams = Object.values(s.cameras || {}), full = cams.filter(k => k.saved === s.frames).length;
+    const rec = `<span class="muted small">Recorded ${clock(s.duration_s)}, ${s.frames} frames, ${full}/${cams.length} cameras complete</span>`;
+    const again = `<button class="ghost" ${c.running ? "disabled" : ""} onclick="startCapture(${row.id},1)">Record again</button>`;
+    const prob = (s.problems || []).map(p => `<div class="warnline">⚠ ${esc(p)}</div>`).join("");
+    if (st === "recorded") body = `<div class="callout">Export the run from IntelliMESUR as CSV and upload it here. Alignment starts by itself.</div>
+        <div class="actions"><button class="primary big" onclick="pickFile('${s.name}')">Upload Mark-10 CSV</button>${again}${rec}</div>${prob}`;
+    else if (st === "aligning" || st === "align_queued") body = `<div class="callout">${st === "aligning" ? `Aligning force and depth… <b data-since="${S.align.info.started}"></b> (about three minutes for a full run). You can record the next condition meanwhile.` : "Waiting in the alignment queue."}</div>
+        <div class="actions">${nextBtn(row)}${rec}</div>${st === "aligning" ? `<pre>${esc(S.align.log.join("\n"))}</pre>` : ""}${prob}`;
+    else if (st === "align_failed") body = `<div class="callout warn"><b>The alignment failed.</b> ${/export of this capture|fewer than two/.test(s.align_error || "") ? "This CSV probably belongs to another recording, or the recording does not contain the whole press program." : ""}
+        <details><summary>Details</summary><pre>${esc(s.align_error || "")}</pre></details></div>
+        <div class="actions"><button class="primary" onclick="pickFile('${s.name}')">Upload another CSV</button><button onclick="post('/api/align',{session:'${s.name}'})">Try again</button>${again}${rec}</div>${prob}`;
+    else if (st === "aligned") { const A = s.aligned;
+      body = `<div class="callout ${A.flags.length ? "warn" : "good"}">${A.flags.length ? "<b>Aligned, but have a look:</b> " + A.flags.map(esc).join("; ") : `<b>Done.</b> Up to ${fmt(A.max_load_N)} N and ${fmt(A.max_sink_mm)} mm of sink, ${A.anchors} alignment anchors.`}</div>
+        <div class="actions">${nextBtn(row, true)}${again}${rec}</div>${prob}`; }
+    else body = `<div class="callout warn">This recording cannot be read.</div><div class="actions">${again}</div>${prob}`;
+  }
+  return `<div class="hero"><div><div class="map">${padMap(row, {big: true, id: "hero"})}</div>
+      <div class="muted small" style="margin-top:6px;text-align:center">Top view of the film. Yellow pads sit under the indenter.</div></div>
+    <div><div style="display:flex;align-items:center;gap:12px">${pill(st)}<span class="grow"></span><button class="ghost tiny" onclick="openPlan(${row.id})">Edit position</button></div>
+      <h3>${esc(row.indenter)} · ${esc(indName(row.indenter))}</h3>
+      <div class="muted">${esc(row.desc || "")}</div>
+      <div class="chips"><span class="chip"><b>Sponge</b>${esc(row.sponge)}</span><span class="chip"><b>Indenter</b>${esc(row.indenter)}</span>
+        <span class="chip"><b>Position</b><span class="mono">${esc(row.position)}</span></span>
+        <span class="chip"><b>Centre</b>x ${fmt(row.x)} · y ${fmt(row.y)} mm${row.rot ? " · " + row.rot + "°" : ""}</span></div>
+      <div class="steps">${steps}</div>${body}</div></div>`;
+}
+function nextBtn(row, primary) {
+  const rows = S.plan, i = rows.findIndex(r => r.id === row.id);
+  const nxt = rows.slice(i + 1).concat(rows.slice(0, i)).find(r => rowState(r)[0] === "none");
+  return nxt ? `<button class="${primary ? "primary big" : ""}" onclick="pick(${nxt.id})">Next: ${esc(nxt.sponge)} · ${esc(nxt.indenter)} · ${esc(nxt.position)} →</button>` : "";
+}
+function result(s, list) {
+  if (s.frames == null) return "";
+  let h = `<div class="card"><div style="display:flex;align-items:center"><h2 style="margin:0">Recording</h2><span class="grow"></span>
+      <span class="muted small mono">${esc(s.name)}${list.length > 1 ? `  (latest of ${list.length})` : ""}</span></div>`;
+  if (s.aligned) { const A = s.aligned;
+    h += `<div class="stats" style="margin-top:12px">
+      <div class="stat"><b>${fmt(A.max_load_N)} N</b><span>peak hold load</span></div>
+      <div class="stat"><b>${fmt(A.max_sink_mm)} mm</b><span>peak sink</span></div>
+      <div class="stat ${A.anchors < 6 ? "bad" : ""}"><b>${A.anchors}</b><span>anchors (${A.anchors_rejected ?? 0} rejected)</span></div>
+      <div class="stat ${A.sink_rms_mm > .5 ? "bad" : ""}"><b>${fmt(A.sink_rms_mm, 2)} mm</b><span>sink residual, lower is better</span></div>
+      <div class="stat ${A.tactile_load_r < .6 ? "bad" : ""}"><b>${fmt(A.tactile_load_r, 2)}</b><span>tactile vs load correlation</span></div>
+      <div class="stat ${A.lost_holds ? "bad" : ""}"><b>${A.lost_holds}</b><span>holds with lost tactile signal</span></div></div>
+      <img class="plot" src="/plot?session=${s.name}&t=${A.anchors}_${A.frames_labelled}">
+      <table class="holds"><tr><th>Travel, mm</th>${A.holds.map(x => `<td>${fmt(x.travel_mm)}</td>`).join("")}</tr>
+      <tr><th>Load, N</th>${A.holds.map(x => `<td>${fmt(x.load_N)}</td>`).join("")}</tr>
+      <tr><th>Tactile, sum of 4 strongest pads</th>${A.holds.map(x => `<td>${fmt(x.tactile_sum, 0)}</td>`).join("")}</tr></table>`;
+  }
+  if ((s.thumbs || []).length) h += `<div class="thumbs" style="margin-top:14px">${s.thumbs.map(sn => `<figure><img loading="lazy" src="/thumb?session=${s.name}&serial=${sn}"><figcaption>Camera ${sn}, middle frame</figcaption></figure>`).join("")}</div>`;
+  h += `<div class="actions" style="margin-top:14px">`;
+  if (s.trimmed) h += `<span class="muted small">Trimmed: images kept for ${s.trimmed.frames_with_images} of ${s.trimmed.frames} frames, ${s.trimmed.gb_deleted} GB freed.</span>`;
+  else if (s.aligned) h += `<button onclick="trim('${s.name}',false)">Trim: see what can go</button>
+      <label class="small muted"><input type="checkbox" onchange="thinPref['${s.name}']=this.checked" ${thinPref[s.name] ? "checked" : ""}> also thin the holds to one image per second</label>`;
+  if (s.export) h += `<span class="muted small mono">${esc(s.export)}</span>`;
+  h += `<span class="grow"></span><button class="ghost tiny" style="color:var(--red)" onclick="discard('${s.name}')">Discard this recording</button></div>`;
+  const t = trimReports[s.name];
+  if (t && !s.trimmed) h += `<pre>${esc(t.report)}</pre><div class="actions" style="margin-top:8px"><button class="stop" onclick="trim('${s.name}',true)">Delete these images for good</button><span class="muted small">This cannot be undone. The tables keep every frame.</span></div>`;
+  return h + "</div>";
+}
+
+/* ---------- actions ---------- */
+function pick(id) { sel = id; render(); window.scrollTo({top: 0, behavior: "smooth"}); }
+function pickSponge(s) { sponge = s; const rows = S.plan.filter(r => r.sponge === s); sel = (rows.find(r => rowState(r)[0] !== "aligned") || rows[0])?.id; render(); }
+function startCapture(id, existing) {
+  if (existing && !confirm("Record this condition again? The earlier recording stays on disk; the plan shows the newest one.")) return;
+  post("/api/capture/start", {row: id});
+}
+function discard(name) { if (confirm("Mark this recording as discarded? No file is deleted.")) post("/api/discard", {session: name, discarded: true}); }
+function pickFile(name) { uploadFor = name; $("file").value = ""; $("file").click(); }
+$("file").onchange = async e => {
+  const f = e.target.files[0]; if (!f || !uploadFor) return;
+  const r = await fetch(`/api/upload?session=${uploadFor}&filename=${encodeURIComponent(f.name)}`, {method: "POST", body: f});
+  if (!r.ok) toast((await r.json()).error || "Upload failed"); else toast("Uploaded. Alignment queued.", true);
+  refresh(true);
+};
+async function trim(name, apply) {
+  const thin = apply ? (trimReports[name]?.thin ?? false) : !!thinPref[name];
+  if (apply && !confirm("Delete these images? This cannot be undone.")) return;
+  const j = await post("/api/trim", {session: name, apply, hold_every: thin ? 1 : 0});
+  if (j && j.report) { trimReports[name] = {report: j.report, thin}; render(); }
+}
+$("alignAll").onclick = async () => {
+  const todo = S.sessions.filter(s => !s.discarded && s.export && ["recorded", "align_failed"].includes(s.state));
+  if (!todo.length) return toast("Nothing to align: no recording has a CSV waiting.", true);
+  for (const s of todo) await fetch("/api/align", {method: "POST", body: JSON.stringify({session: s.name})});
+  toast(todo.length + " recording(s) queued for alignment.", true); refresh(true);
+};
+
+/* ---------- plan editor ---------- */
+function openPlan(id) {
+  editing = id ? S.plan.find(r => r.id === id) : null;
+  const cur = S.plan.find(r => r.id === sel);
+  $("planTitle").textContent = editing ? "Edit the position" : "Add a condition";
+  $("fIndenter").innerHTML = Object.entries(S.indenters).map(([k, d]) => `<option value="${k}">${k} · ${esc(d.label)}</option>`).join("");
+  $("fSponge").value = editing ? editing.sponge : sponge; $("fIndenter").value = editing ? editing.indenter : (cur?.indenter || "A1");
+  $("fPosition").value = editing ? editing.position : ""; $("fDesc").value = editing ? (editing.desc || "") : "";
+  $("fX").value = editing ? editing.x : ""; $("fY").value = editing ? editing.y : ""; $("fRot").value = editing ? (editing.rot || 0) : 0;
+  for (const k of ["fSponge", "fIndenter", "fPosition"]) $(k).disabled = !!editing;
+  $("planRemove").style.display = editing && !sessionsOf(editing).length ? "" : "none";
+  drawPlanMap(); $("planModal").classList.add("show");
+}
+function drawPlanMap() {
+  $("planMap").innerHTML = padMap({id: 0, indenter: $("fIndenter").value, x: +$("fX").value || 0, y: +$("fY").value || 0, rot: +$("fRot").value || 0}, {big: true, id: "plan"});
+}
+["fIndenter", "fX", "fY", "fRot"].forEach(k => $(k).oninput = drawPlanMap);
+$("planMap").onclick = e => {
+  const box = $("planMap").querySelector("svg").getBoundingClientRect(), q = S.pitch / 4;
+  const snap = v => +Math.max(-43, Math.min(43, Math.round(v / q) * q)).toFixed(3);
+  $("fX").value = snap((e.clientX - box.left) / box.width * 112 - 56);
+  $("fY").value = snap((e.clientY - box.top) / box.height * 112 - 56);
+  drawPlanMap();
+};
+$("planCancel").onclick = () => $("planModal").classList.remove("show");
+$("planSave").onclick = async () => {
+  const data = {x: $("fX").value, y: $("fY").value, rot: $("fRot").value, desc: $("fDesc").value};
+  const ok = editing ? await post("/api/plan/update", {row: editing.id, ...data, x: +data.x || 0, y: +data.y || 0})
+    : await post("/api/plan/add", {sponge: $("fSponge").value, indenter: $("fIndenter").value, position: $("fPosition").value, ...data});
+  if (!ok) return;
+  $("planModal").classList.remove("show");
+  if (!editing) { sponge = $("fSponge").value; sel = S.plan[S.plan.length - 1].id; }
+  render();
+};
+$("planRemove").onclick = async () => { if (editing && confirm("Remove this condition from the plan?")) { $("planModal").classList.remove("show"); await post("/api/plan/remove", {row: editing.id}); } };
+$("addBtn").onclick = () => openPlan(null);
+
+/* ---------- sensor check (the view of test/tactile_demo.py) ---------- */
+const PAD_COLOURS = [[27,38,51],[29,111,165],[34,184,207],[255,212,59],[255,107,74]];   // idle -> light -> firm
+const D_BG = "#0f1419", D_INK = "#e6edf3", D_MUTED = "#8b98a5", D_EDGE = "#2b3846", D_GOOD = "#3fb950", D_WARN = "#d29922";
+function cmap(v) { v = Math.max(0, Math.min(1, v)) * 4; const i = Math.min(3, Math.floor(v)), f = v - i, a = PAD_COLOURS[i], b = PAD_COLOURS[i + 1];
+  return `rgb(${a.map((x, k) => Math.round(x + (b[k] - x) * f)).join(",")})`; }
+const view = {h: localStorage.flipH === "1", v: localStorage.flipV === "1", t: localStorage.flipT === "1"};
+let sensorTimer = null, sensorOpen = false, sData = null, sFull = +localStorage.sensorFull || 70, sLast = 0, sNote = "", sNoteUntil = 0;
+const sShown = new Array(16).fill(0), sHistory = [];
+let sIdx = [];                                    // sIdx[k] = which sensor pad (flat index) is drawn at picture cell k
+function remap() { sIdx = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { let rr = view.v ? 3 - r : r, cc = view.h ? 3 - c : c; if (view.t) [rr, cc] = [cc, rr]; sIdx.push(rr * 4 + cc); }
+  $("dGrid").innerHTML = sIdx.map(i => `<div class="dpad"><span class="nm">R${(i >> 2) + 1}C${(i & 3) + 1}</span><span class="ok">✓</span><span class="val"></span><span class="adc"></span></div>`).join(""); }
+const padName = i => `Row ${(i >> 2) + 1} · Column ${(i & 3) + 1}`;
+function say(text, seconds) { sNote = text; sNoteUntil = performance.now() + (seconds || 2.5) * 1000; }
+async function openSensor() {
+  const ok = await post("/api/sensor/start"); if (!ok) return;
+  sData = null; sShown.fill(0); sHistory.length = 0; remap();
+  $("sensorModal").classList.add("show"); sensorOpen = true; sLast = performance.now();
+  clearInterval(sensorTimer); sensorTimer = setInterval(pollSensor, 70); pollSensor(); requestAnimationFrame(drawSensor);
+}
+async function closeSensor() { sensorOpen = false; clearInterval(sensorTimer); $("sensorModal").classList.remove("show"); await post("/api/sensor/stop", {}, true); }
+function rezeroSensor() { post("/api/sensor/rezero", {}, true); }
+$("sensorBtn").onclick = openSensor; $("sClose").onclick = closeSensor; $("sZero").onclick = rezeroSensor;
+async function pollSensor() { try { sData = await (await fetch("/api/sensor")).json(); } catch (e) { sData = null; } }
+document.addEventListener("keydown", e => {
+  if (!sensorOpen) return; const key = e.key.toLowerCase();
+  if (key === " " || key === "r" || key === "b") rezeroSensor();
+  else if (key === "arrowup" || key === "arrowdown") { sFull = Math.max(15, Math.min(200, sFull * (key === "arrowup" ? 0.8 : 1.25))); localStorage.sensorFull = sFull; say(`full scale = ${sFull.toFixed(0)} counts`); }
+  else if (key === "h" || key === "v" || key === "t") { view[key] = !view[key]; localStorage["flip" + key.toUpperCase()] = view[key] ? "1" : "0"; remap();
+    say("view: " + ([view.t && "rows and columns swapped", view.h && "mirrored left-right", view.v && "mirrored up-down"].filter(Boolean).join(", ") || "as wired"), 4); }
+  else if (key === "escape") closeSensor(); else return;
+  e.preventDefault();
+});
+function drawSensor(now) {
+  if (!sensorOpen) return; requestAnimationFrame(drawSensor);
+  const dt = Math.max(0.016, (now - sLast) / 1000); sLast = now;
+  const d = sData || {status: "connecting"}, live = d.status === "live" || d.status === "zeroing";
+  const stale = live && (d.age == null || d.age > 2), ready = d.status === "live" && !stale && d.delta;
+  const target = new Array(16).fill(0), lit = new Array(16).fill(false);
+  if (ready) for (let i = 0; i < 16; i++) { const r = i >> 2, c = i & 3, off = 0.6 * d.on[r][c];
+    lit[i] = d.active[r][c];
+    if (lit[i]) target[i] = Math.max(0.06, Math.pow(Math.max(0, Math.min(1, (d.delta[r][c] - off) / Math.max(sFull - off, 1))), 0.6)); }
+  const ease = 1 - Math.exp(-dt / 0.07);          // the picture glides to each new frame
+  for (let i = 0; i < 16; i++) sShown[i] += (target[i] - sShown[i]) * ease;
+  const cells = $("dGrid").children; let n = 0, peak = 0, strongest = 0;
+  for (let k = 0; k < 16; k++) { const i = sIdx[k], v = sShown[i], cell = cells[k], colour = cmap(v);
+    if (lit[i]) n++; if (v > peak) { peak = v; strongest = i; }
+    cell.style.background = colour; cell.style.borderColor = v > 0.02 ? colour : D_EDGE;
+    cell.style.boxShadow = v > 0.02 ? `0 0 ${Math.round(34 * v)}px ${Math.round(7 * v)}px ${colour.replace("rgb", "rgba").replace(")", "," + (0.5 * v).toFixed(2) + ")")}` : "none";
+    const dark = v > 0.3 ? D_BG : D_MUTED;
+    cell.children[0].style.color = dark; cell.children[3].style.color = dark;
+    cell.children[2].textContent = v >= 0.05 ? (v * 100).toFixed(0) : ""; cell.children[2].style.color = v > 0.55 ? D_BG : D_INK;
+    cell.children[3].textContent = live && !stale && d.raw ? "ADC " + d.raw[i >> 2][i & 3] : "";
+    cell.classList.toggle("seen", !!(d.responded && d.responded[i >> 2][i & 3])); }
+  let head, sub, colour = D_INK;
+  if (d.status === "error") { head = "Sensor not connected"; sub = "Check the USB cable, and that no other program is using the port."; colour = D_WARN; }
+  else if (d.status === "connecting" || d.status === "off") { head = "Connecting…"; sub = "Opening the board."; colour = D_WARN; }
+  else if (stale) { head = "Waiting for the sensor…"; sub = "Connected, no data yet."; colour = D_WARN; }
+  else if (d.status === "zeroing") { head = "Getting ready…"; sub = "Keep hands off the sensor for a moment."; colour = D_WARN; }
+  else if (n === 0) { head = "Touch the sensor"; sub = "Each square is one sensing pad."; }
+  else { const grade = peak < 0.34 ? "Light touch" : peak < 0.67 ? "Medium press" : "Firm press";
+    if (n === 1) { head = padName(strongest); sub = grade; } else { head = `${n} pads pressed`; sub = `${grade}, strongest at ${padName(strongest).toLowerCase()}`; }
+    colour = cmap(Math.max(peak, 0.45)); }
+  $("dStatus").textContent = head; $("dStatus").style.color = colour; $("dSub").textContent = sub;
+  const conn = $("dConn");
+  if (d.status === "error") { conn.textContent = "offline"; conn.style.color = D_WARN; }
+  else if (live) { conn.textContent = `${d.port === "simulated" ? "simulated" : "live  ·  " + (d.port || "")}  ·  ${d.fps ? d.fps.toFixed(0) : 0} fps`; conn.style.color = stale ? D_WARN : D_GOOD; }
+  else { conn.textContent = "connecting"; conn.style.color = D_MUTED; }
+  $("dBar").style.width = (peak * 100).toFixed(1) + "%"; $("dBar").style.background = cmap(Math.max(peak, 0.3));
+  $("dPercent").textContent = n ? (peak * 100).toFixed(0) + " %" : "";
+  sHistory.push([now, peak]); while (sHistory.length && now - sHistory[0][0] > 10000) sHistory.shift();
+  const cv = $("dTrace"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  g.beginPath(); sHistory.forEach(([t, p], k) => { const x = cv.width * (1 - (now - t) / 10000), y = cv.height * (1 - p / 1.08); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.strokeStyle = cmap(0.5); g.lineWidth = 4; g.lineJoin = "round"; g.stroke();
+  const got = d.responded ? d.responded.flat().filter(Boolean).length : 0, count = $("dCount");
+  let miss = [];
+  if (d.responded && got >= 4 && got < 16) { const R = d.responded;
+    for (let r = 0; r < 4; r++) if (R[r].every(x => !x)) miss.push("row " + (r + 1));
+    for (let c = 0; c < 4; c++) if (R.every(x => !x[c])) miss.push("column " + (c + 1)); }
+  count.className = "dcount" + (got === 16 ? " good" : "");
+  count.innerHTML = d.status === "error" ? esc(d.error || "") : got === 16 ? "<b>All 16 pads have responded.</b> The sensor is ready."
+    : `<b>${got} of 16</b> pads have responded since the last zero.` + (miss.length ? ` Nothing yet from ${miss.join(", ")}.` : "");
+  $("dHint").textContent = now < sNoteUntil ? sNote : "";
+}
+
+/* ---------- refresh ---------- */
+function tick() { document.querySelectorAll("[data-since]").forEach(e => e.textContent = clock(Date.now() / 1000 - e.dataset.since)); }
+async function refresh(force) {
+  try { const text = await (await fetch("/api/state")).text();
+    if (!force && text === lastKey) return;
+    lastKey = text; S = JSON.parse(text);
+    if (!$("planModal").classList.contains("show")) render();
+  } catch (e) { /* server restarting */ }
+}
+new URLSearchParams(location.search).getAll("row").forEach(n => sel = +n);
+if (new URLSearchParams(location.search).has("sensor")) setTimeout(openSensor, 800);
+refresh(true); setInterval(refresh, 2000); setInterval(tick, 500);
+</script>
+</body>
+</html>

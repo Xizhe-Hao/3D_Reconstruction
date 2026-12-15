@@ -20,7 +20,7 @@ README, e.g. {"capture_20261207_203442": "pads r4c1/r4c2 saturate early"}.
 What goes into <out>:
     README.md               what everything is (written for the person receiving it)
     sessions.csv            one row per packaged session
-    calibration/            d405_world_<serial>.json of the three cameras
+    calibration/            d405_world_<serial>.json of the cameras
     code/                   fuse_d405s.py, align_force_d405.py, capture_d405s_tactile.py
     sessions/<name>/        sensor_raw.csv, sensor_timing.csv, session.json,
                             d405_<serial>/depth|color|frames.csv|d455.json,
@@ -150,7 +150,7 @@ def readme(rows: list[dict], worlds: dict) -> str:
     return f"""# D405 + 4x4 tactile press dataset
 
 Presses of a rectangular indenter on a 4x4 Velostat tactile film taped on a sponge, recorded with
-three RealSense D405 depth cameras, the tactile board and a Mark-10 test frame (load and crosshead
+several RealSense D405 depth cameras (one d405_<serial> folder each), the tactile board and a Mark-10 test frame (load and crosshead
 travel). Goal of the project: predict force and the deformation of the soft sample from the tactile
 frame alone; the cameras and the test frame only provide the training labels.
 
@@ -234,7 +234,7 @@ only a few frames on each of them -- the holds and the slow ramp are the reliabl
 
 ## Cameras and coordinates
 
-Three D405s look down at the sample from different sides. `calibration/d405_world_<serial>.json`
+The D405s look down at the sample from different sides. `calibration/d405_world_<serial>.json`
 gives each camera's pose in one common world frame (calibrated {created} with a ChArUco board,
 factory intrinsics kept):
 

@@ -270,7 +270,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=None,
                         help="output folder; default: the pose folder, <session>/d405_fused/NNNNNNNNN, "
                              "or C:/tactile_calib/d405s_fuse_<time> with --live")
-    parser.add_argument("--roi", type=float, nargs=4, default=[-100.0, 200.0, -235.0, 100.0],
+    parser.add_argument("--roi", type=float, nargs=4, default=[-100.0, 300.0, -235.0, 100.0],
                         metavar=("X0", "X1", "Y0", "Y1"), help="world rectangle of the height map, mm")
     parser.add_argument("--z-range", type=float, nargs=2, default=[-30.0, 150.0], metavar=("Z0", "Z1"),
                         help="keep points between these heights, mm")

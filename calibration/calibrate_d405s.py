@@ -13,7 +13,7 @@ that first pose defines the world frame -- then prop it in 8-12 other places
 and tilts (15-40 degrees, towards different cameras). Take your hands away:
 a pose is captured automatically once the board has been still for about a
 second (beep), or with SPACE. Every pose needs at least two cameras on the
-board; it does not have to be all three every time. q / Esc finishes and solves.
+board; it does not have to be all of them every time. q / Esc finishes and solves.
 
 How it works: the factory intrinsics of each camera are kept. In every pose,
 each camera's colour image gives the board pose by PnP; poses shared by two
@@ -28,7 +28,7 @@ along the board, Z UP out of the board (towards the cameras), millimetres.
 
 Output in the session folder: d405_world_<serial>.json per camera (the same
 layout calibrate_d455.py writes), d405_rig.json (summary) and
-fused_pose_000.ply (the three depth maps in the world frame, one colour per
+fused_pose_000.ply (the depth maps in the world frame, one colour per
 camera, to look at). --install also copies the per-camera files into
 calibration/. calibration/d455_world.json is never touched: it belongs to the
 Blackfly world frame.
