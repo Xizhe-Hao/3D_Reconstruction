@@ -112,7 +112,14 @@
   .dcount { margin-top:16px; font-size:14.5px; color:#8b98a5; } .dcount b { color:#e6edf3; } .dcount.good b { color:#3fb950; }
   .dhint { color:#8b98a5; font-size:12.5px; } .dkeys { color:#8b98a5; font-size:12px; margin-top:20px; white-space:pre-wrap; }
   .demo button { background:#161d26; border:1px solid #2b3846; color:#e6edf3; } .demo button:hover { background:#2b3846; }
-  @media (max-width:900px) { .dbody { grid-template-columns:1fr; gap:22px; } }
+  #recBar { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); width:min(820px,92vw); display:none; align-items:center; gap:14px; z-index:40;
+            padding:12px 16px; border-radius:14px; background:#1a2444; border:1px solid rgba(255,93,115,.55); box-shadow:0 14px 40px rgba(0,0,0,.55); }
+  #recBar.show { display:flex; }
+  .recbox { display:grid; grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:26px; align-items:start; background:#0f1419; border:1px solid #2b3846;
+            border-radius:14px; padding:16px 18px; margin-bottom:12px; color:#e6edf3; }
+  .dgrid.mini { gap:8px; } .mini .dpad .val { font-size:19px; } .mini .dpad .nm, .mini .dpad .adc { font-size:9.5px; } .mini .dpad .ok { font-size:10px; }
+  .recstatus { font-size:22px; font-weight:700; margin-top:6px; min-height:28px; } #recTrace { width:100%; height:84px; margin-top:6px; background:#161d26; border:1px solid #2b3846; border-radius:3px; display:block; }
+  @media (max-width:900px) { .recbox { grid-template-columns:1fr; } .dbody { grid-template-columns:1fr; gap:22px; } }
   input[type=text], input[type=number], select { font:inherit; color:var(--ink); background:#0d1430; border:1px solid var(--line); border-radius:8px; padding:6px 9px; width:100%; }
   label.f { display:block; font-size:12px; color:var(--muted); } label.f > * { margin-top:4px; }
   .form { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
@@ -146,6 +153,7 @@
   </div>
 </div>
 
+<div id="recBar"></div>
 <div class="modal" id="sensorModal"><div class="demo">
   <div class="dhead">
     <div><div class="dtitle">Tactile Sensor</div>
@@ -200,6 +208,8 @@ const fmt = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
 const clock = s => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0");
 function toast(text, ok) { const t = document.createElement("div"); t.className = "toast" + (ok ? " ok" : ""); t.textContent = text;
   $("toasts").appendChild(t); setTimeout(() => t.remove(), ok ? 2600 : 7000); }
+let followed = null, linked = false, stopAsked = false;                            // the Stop click shows at once, before the server has answered
+async function stopCapture() { stopAsked = true; render(); await post("/api/capture/stop"); }
 async function post(path, data, quiet) {
   const r = await fetch(path, {method: "POST", body: JSON.stringify(data || {})});
   const j = await r.json().catch(() => ({}));
@@ -273,7 +283,8 @@ function render() {
   $("root").textContent = S.root;
   const sponges = [...new Set(S.plan.map(r => r.sponge))];
   if (!sponge || !sponges.includes(sponge)) sponge = sponges[0];
-  if (S.capture.running) { const r = S.plan.find(r => r.id === S.capture.info.row); if (r) { sel = r.id; sponge = r.sponge; } }
+  const recRow = S.capture.running ? S.plan.find(r => r.id === S.capture.info.row) : null;
+  if (recRow && followed !== S.capture.info.started) { followed = S.capture.info.started; if (!linked) { sel = recRow.id; sponge = recRow.sponge; } linked = false; }   // jump there once; after that you may browse
   const rows = S.plan.filter(r => r.sponge === sponge);
   if (!S.plan.some(r => r.id === sel)) sel = (rows.find(r => rowState(r)[0] !== "aligned") || rows[0])?.id;
   const row = S.plan.find(r => r.id === sel);
@@ -302,6 +313,12 @@ function render() {
   $("gallery").innerHTML = Object.entries(S.indenters).map(([k, d]) => `<div class="ind ${row && row.indenter === k ? "on" : ""} ${d.printed ? "" : "missing"}">
       ${indIcon(k)}<b>${k}</b><span>${esc(d.label)}</span><span>${d.printed ? (d.area ? d.area + " mm²" : "area grows") : "not printed"}</span></div>`).join("");
 
+  const bar = $("recBar"), away = recRow && recRow.id !== sel, ending = S.capture.info.stopping_since || stopAsked, live = S.capture.info.recording_since;
+  bar.className = away ? "show" : "";
+  bar.innerHTML = away ? `<span class="pill p-rec">${ending ? "Saving" : live ? "Recording" : "Starting"}</span>
+    <b>Sponge ${esc(recRow.sponge)} · ${esc(recRow.indenter)} · <span class="mono">${esc(recRow.position)}</span></b>
+    <span class="mono" ${live && !ending ? `data-since="${live}"` : ""}></span><span class="grow"></span>
+    <button onclick="goRecording()">Back to the recording</button><button class="stop" ${ending ? "disabled" : ""} onclick="stopCapture()">${ending ? "Saving…" : "■ Stop and save"}</button>` : "";
   $("hero").innerHTML = row ? hero(row) : `<span class="muted">The plan is empty. Add a condition on the left.</span>`;
   const s = row ? rowState(row)[1] : null;
   $("result").innerHTML = s ? result(s, sessionsOf(row)) : "";
@@ -323,13 +340,20 @@ function hero(row) {
   if (st === "none") {
     body = `<div class="callout">Mount indenter <b>${esc(row.indenter)}</b> and move it over the spot shown on the map. Then start the recording, wait for the four cameras, and run the Mark-10 program.</div>
       <div class="actions"><button class="primary big" ${busy ? "disabled" : ""} onclick="startCapture(${row.id},0)">● Start recording</button>
-      <button onclick="openSensor()" ${c.running ? "disabled" : ""}>Sensor check first</button>${busy ? `<span class="muted small">Another condition is recording.</span>` : ""}</div>`;
+      <button onclick="openSensor()" ${c.running ? "disabled" : ""}>Sensor check first</button>${busy ? `<span class="muted small">Another condition is recording. You can still look around, upload force files and align.</span>` : ""}</div>`;
   } else if (st === "recording") {
-    const live = c.info.recording_since;
-    body = `<div style="display:flex;gap:22px;align-items:center;margin-bottom:12px"><div class="timer" ${live ? `data-since="${live}"` : ""}>${live ? "" : "…"}</div>
-      <div><div style="font-weight:600;font-size:16px">${live ? "Recording. Run the Mark-10 program now." : "Starting the cameras…"}</div>
-      <div class="muted small">${live ? "Press Stop when the program has finished and the crosshead is back up." : "Wait until all four cameras are streaming before you start the Mark-10 program."}</div></div>
-      <span class="grow"></span><button class="stop big" onclick="post('/api/capture/stop')">■ Stop and save</button></div><pre>${esc(c.log.join("\n"))}</pre>`;
+    const live = c.info.recording_since, ending = c.info.stopping_since || stopAsked;
+    const title = ending ? "Stopped. Saving the last frames…" : live ? "Recording. Run the Mark-10 program now." : "Starting the cameras…";
+    const hint = ending ? "The recording has ended. This takes a few seconds; the next step appears by itself."
+      : live ? "Press Stop when the program has finished and the crosshead is back up." : "Wait until all four cameras are streaming before you start the Mark-10 program.";
+    const time = ending ? (live ? clock((c.info.stopping_since || Date.now() / 1000) - live) : "…") : "";
+    body = `<div style="display:flex;gap:22px;align-items:center;margin-bottom:12px"><div class="timer" ${live && !ending ? `data-since="${live}"` : ""}>${live ? time : "…"}</div>
+      <div><div style="font-weight:600;font-size:16px">${title}</div>
+      <div class="muted small">${hint}</div></div>
+      <span class="grow"></span><button class="stop big" ${ending ? "disabled" : ""} onclick="stopCapture()">${ending ? "Saving…" : "■ Stop and save"}</button></div>
+      <div class="recbox"><div class="dgrid mini" id="recGrid"></div>
+        <div class="recside"><div class="dlabel" style="margin-top:0"><span>TACTILE SENSOR, LIVE</span></div><div id="recStatus" class="recstatus"></div><div id="recSub" class="dsub"></div>
+          <div class="dlabel" style="margin-top:14px"><span>LAST 10 SECONDS</span></div><canvas id="recTrace" width="640" height="150"></canvas><div id="recInfo" class="dhint" style="margin-top:8px"></div></div></div><pre>${esc(c.log.join("\n"))}</pre>`;
   } else {
     const cams = Object.values(s.cameras || {}), full = cams.filter(k => k.saved === s.frames).length;
     const rec = `<span class="muted small">Recorded ${clock(s.duration_s)}, ${s.frames} frames, ${full}/${cams.length} cameras complete</span>`;
@@ -392,6 +416,7 @@ function result(s, list) {
 }
 
 /* ---------- actions ---------- */
+function goRecording() { const r = S.plan.find(r => r.id === S.capture.info.row); if (r) { sponge = r.sponge; pick(r.id); } }
 function pick(id) { sel = id; render(); window.scrollTo({top: 0, behavior: "smooth"}); }
 function pickSponge(s) { sponge = s; const rows = S.plan.filter(r => r.sponge === s); sel = (rows.find(r => rowState(r)[0] !== "aligned") || rows[0])?.id; render(); }
 function startCapture(id, existing) {
@@ -467,7 +492,7 @@ const sShown = new Array(16).fill(0), sHistory = [];
 let sIdx = [];                                    // sIdx[k] = which sensor pad (flat index) is drawn at picture cell k
 function remap() { sIdx = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { let rr = view.v ? 3 - r : r, cc = view.h ? 3 - c : c; if (view.t) [rr, cc] = [cc, rr]; sIdx.push(rr * 4 + cc); }
-  $("dGrid").innerHTML = sIdx.map(i => `<div class="dpad"><span class="nm">R${(i >> 2) + 1}C${(i & 3) + 1}</span><span class="ok">✓</span><span class="val"></span><span class="adc"></span></div>`).join(""); }
+  $("dGrid").innerHTML = padHtml(); if ($("recGrid")) $("recGrid").innerHTML = ""; }
 const padName = i => `Row ${(i >> 2) + 1} · Column ${(i & 3) + 1}`;
 function say(text, seconds) { sNote = text; sNoteUntil = performance.now() + (seconds || 2.5) * 1000; }
 async function openSensor() {
@@ -489,19 +514,19 @@ document.addEventListener("keydown", e => {
   else if (key === "escape") closeSensor(); else return;
   e.preventDefault();
 });
-function drawSensor(now) {
-  if (!sensorOpen) return; requestAnimationFrame(drawSensor);
-  const dt = Math.max(0.016, (now - sLast) / 1000); sLast = now;
-  const d = sData || {status: "connecting"}, live = d.status === "live" || d.status === "zeroing";
+const padHtml = () => sIdx.map(i => `<div class="dpad"><span class="nm">R${(i >> 2) + 1}C${(i & 3) + 1}</span><span class="ok">✓</span><span class="val"></span><span class="adc"></span></div>`).join("");
+/* Colours the 16 cells from the newest reading; `shown` glides towards it. Returns what the side panel needs. */
+function paintPads(cells, d, shown, dt) {
+  const live = d.status === "live" || d.status === "zeroing";
   const stale = live && (d.age == null || d.age > 2), ready = d.status === "live" && !stale && d.delta;
   const target = new Array(16).fill(0), lit = new Array(16).fill(false);
   if (ready) for (let i = 0; i < 16; i++) { const r = i >> 2, c = i & 3, off = 0.6 * d.on[r][c];
     lit[i] = d.active[r][c];
     if (lit[i]) target[i] = Math.max(0.06, Math.pow(Math.max(0, Math.min(1, (d.delta[r][c] - off) / Math.max(sFull - off, 1))), 0.6)); }
   const ease = 1 - Math.exp(-dt / 0.07);          // the picture glides to each new frame
-  for (let i = 0; i < 16; i++) sShown[i] += (target[i] - sShown[i]) * ease;
-  const cells = $("dGrid").children; let n = 0, peak = 0, strongest = 0;
-  for (let k = 0; k < 16; k++) { const i = sIdx[k], v = sShown[i], cell = cells[k], colour = cmap(v);
+  for (let i = 0; i < 16; i++) shown[i] += (target[i] - shown[i]) * ease;
+  let n = 0, peak = 0, strongest = 0;
+  for (let k = 0; k < 16; k++) { const i = sIdx[k], v = shown[i], cell = cells[k], colour = cmap(v);
     if (lit[i]) n++; if (v > peak) { peak = v; strongest = i; }
     cell.style.background = colour; cell.style.borderColor = v > 0.02 ? colour : D_EDGE;
     cell.style.boxShadow = v > 0.02 ? `0 0 ${Math.round(34 * v)}px ${Math.round(7 * v)}px ${colour.replace("rgb", "rgba").replace(")", "," + (0.5 * v).toFixed(2) + ")")}` : "none";
@@ -510,6 +535,42 @@ function drawSensor(now) {
     cell.children[2].textContent = v >= 0.05 ? (v * 100).toFixed(0) : ""; cell.children[2].style.color = v > 0.55 ? D_BG : D_INK;
     cell.children[3].textContent = live && !stale && d.raw ? "ADC " + d.raw[i >> 2][i & 3] : "";
     cell.classList.toggle("seen", !!(d.responded && d.responded[i >> 2][i & 3])); }
+  return {live, stale, n, peak, strongest};
+}
+function paintTrace(cv, history, now) {
+  const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  g.beginPath(); history.forEach(([t, p], k) => { const x = cv.width * (1 - (now - t) / 10000), y = cv.height * (1 - p / 1.08); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.strokeStyle = cmap(0.5); g.lineWidth = 4; g.lineJoin = "round"; g.stroke();
+}
+/* The same view while a recording runs: the capture program passes its tactile frames to the page. */
+const recShown = new Array(16).fill(0), recHistory = []; let recLast = 0;
+setInterval(() => { if (S && S.capture.running && !sensorOpen) pollSensor(); }, 150);
+function drawRec(now) {
+  requestAnimationFrame(drawRec);
+  const dt = Math.max(0.016, (now - recLast) / 1000); recLast = now;
+  const grid = $("recGrid");
+  if (!grid || sensorOpen || !S || !S.capture.running) { if (!S || !S.capture.running) { recShown.fill(0); recHistory.length = 0; } return; }
+  if (grid.children.length !== 16) grid.innerHTML = padHtml();
+  const d = sData || {status: "connecting"}, p = paintPads(grid.children, d, recShown, dt);
+  let head, sub = "", colour = D_INK;
+  if (d.status === "error") { head = "Tactile board problem"; sub = d.error || ""; colour = D_WARN; }
+  else if (!p.live) { head = "Waiting for the tactile board…"; colour = D_MUTED; }
+  else if (p.stale) { head = "No tactile data"; sub = `Nothing received for ${d.age == null ? "a while" : d.age.toFixed(0) + " s"}. Check the board.`; colour = "#ff5d73"; }
+  else if (d.status === "zeroing") { head = "Zeroing…"; sub = "The first readings are taken as the rest level."; colour = D_WARN; }
+  else if (p.n === 0) { head = "No pad pressed"; sub = "Pads light up as the indenter loads them."; }
+  else { head = p.n === 1 ? padName(p.strongest) : `${p.n} pads pressed`; sub = `strongest ${padName(p.strongest).toLowerCase()}  ·  ${(p.peak * 100).toFixed(0)} %`; colour = cmap(Math.max(p.peak, 0.45)); }
+  $("recStatus").textContent = head; $("recStatus").style.color = colour; $("recSub").textContent = sub;
+  const got = d.responded ? d.responded.flat().filter(Boolean).length : 0;
+  $("recInfo").textContent = p.live && !p.stale ? `${d.port || ""}  ·  ${d.fps ? d.fps.toFixed(0) : 0} frames per second  ·  ${got} of 16 pads have responded in this recording` : "";
+  recHistory.push([now, p.peak]); while (recHistory.length && now - recHistory[0][0] > 10000) recHistory.shift();
+  paintTrace($("recTrace"), recHistory, now);
+}
+remap(); requestAnimationFrame(drawRec);
+function drawSensor(now) {
+  if (!sensorOpen) return; requestAnimationFrame(drawSensor);
+  const dt = Math.max(0.016, (now - sLast) / 1000); sLast = now;
+  const d = sData || {status: "connecting"}, cells = $("dGrid").children;
+  const {live, stale, n, peak, strongest} = paintPads(cells, d, sShown, dt);
   let head, sub, colour = D_INK;
   if (d.status === "error") { head = "Sensor not connected"; sub = "Check the USB cable, and that no other program is using the port."; colour = D_WARN; }
   else if (d.status === "connecting" || d.status === "off") { head = "Connecting…"; sub = "Opening the board."; colour = D_WARN; }
@@ -527,9 +588,7 @@ function drawSensor(now) {
   $("dBar").style.width = (peak * 100).toFixed(1) + "%"; $("dBar").style.background = cmap(Math.max(peak, 0.3));
   $("dPercent").textContent = n ? (peak * 100).toFixed(0) + " %" : "";
   sHistory.push([now, peak]); while (sHistory.length && now - sHistory[0][0] > 10000) sHistory.shift();
-  const cv = $("dTrace"), g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
-  g.beginPath(); sHistory.forEach(([t, p], k) => { const x = cv.width * (1 - (now - t) / 10000), y = cv.height * (1 - p / 1.08); k ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.strokeStyle = cmap(0.5); g.lineWidth = 4; g.lineJoin = "round"; g.stroke();
+  paintTrace($("dTrace"), sHistory, now);
   const got = d.responded ? d.responded.flat().filter(Boolean).length : 0, count = $("dCount");
   let miss = [];
   if (d.responded && got >= 4 && got < 16) { const R = d.responded;
@@ -546,13 +605,14 @@ function tick() { document.querySelectorAll("[data-since]").forEach(e => e.textC
 async function refresh(force) {
   try { const text = await (await fetch("/api/state")).text();
     if (!force && text === lastKey) return;
-    lastKey = text; S = JSON.parse(text);
+    lastKey = text; S = JSON.parse(text); if (!S.capture.running) stopAsked = false;
     if (!$("planModal").classList.contains("show")) render();
   } catch (e) { /* server restarting */ }
 }
-new URLSearchParams(location.search).getAll("row").forEach(n => sel = +n);
+new URLSearchParams(location.search).getAll("row").forEach(n => { sel = +n; linked = true; });   // a link to a row wins over the jump to a recording
 if (new URLSearchParams(location.search).has("sensor")) setTimeout(openSensor, 800);
 refresh(true); setInterval(refresh, 2000); setInterval(tick, 500);
+setInterval(() => { if (S && S.capture.running) refresh(); }, 400);   // a recording starting or stopping shows quickly
 </script>
 </body>
 </html>

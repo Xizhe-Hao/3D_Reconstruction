@@ -240,6 +240,8 @@ def main() -> int:
     parser.add_argument("--indenter", default=None, help="indenter name, e.g. flat6; written to session.json")
     parser.add_argument("--position", default=None, help="where it presses, e.g. r2_left; written to session.json")
     parser.add_argument("--note", default=None, help="free text for session.json")
+    parser.add_argument("--print-pads", action="store_true",
+                        help="print every tactile frame as a PADS line (collect_app.py draws them live)")
     parser.add_argument("--stop-file", type=Path, default=None,
                         help="stop as soon as this file exists (the same as Ctrl+C)")
     args = parser.parse_args()
@@ -295,10 +297,11 @@ def main() -> int:
             while not stopping.is_set():
                 if args.stop_file.exists():
                     stopping.set()
-                time.sleep(0.2)
+                time.sleep(0.05)
 
         threading.Thread(target=watch_stop_file, daemon=True).start()
     frames = bad = backlog_peak = 0
+    closed: dict[str, dict] = {}
     pads: list[list[int]] = []
     request_index = -1
     intervals = []
@@ -346,6 +349,8 @@ def main() -> int:
                 writer.writerow([received_ns, request_index, int((time.perf_counter() - start) * 1000.0),
                                  *pads[-1]])
                 timing_writer.writerow([request_index, request_ns, received_ns])
+                if args.print_pads:                 # collect_app.py shows these live while recording
+                    print("PADS", request_index, *pads[-1], flush=True)
                 if last_received is not None:
                     intervals.append((received_ns - last_received) / 1e6)
                 last_received = received_ns
@@ -360,8 +365,15 @@ def main() -> int:
                           + (f" | {backlog} frames waiting to be saved" if backlog > 6 else ""), flush=True)
     finally:
         port.close()
+        print("Stopping: saving the last frames...", flush=True)
         time.sleep(0.3)                                     # let the frame after the last tactile one arrive
-        summaries = {camera.serial: camera.finish() for camera in cameras}
+        closers = [threading.Thread(target=lambda c=camera: closed.__setitem__(c.serial, c.finish()))
+                   for camera in cameras]                   # all cameras at once: each takes a second or two
+        for closer in closers:
+            closer.start()
+        for closer in closers:
+            closer.join()
+        summaries = {camera.serial: closed[camera.serial] for camera in cameras}
 
     suspects = dead_lines(np.asarray(pads, float), args.roi[2], args.roi[3]) if len(pads) > 60 else []
     ordered = sorted(intervals)

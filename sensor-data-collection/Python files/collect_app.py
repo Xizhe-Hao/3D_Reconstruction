@@ -34,13 +34,14 @@ HERE = Path(__file__).resolve().parent
 SESSION_NAME = re.compile(r"^capture_[A-Za-z0-9_\-]+$")
 PITCH = 21.5                                  # pad pitch of the 4x4 film, mm (pads 8x8 mm)
 INDENTERS = {                                 # contact faces, mm; `printed` False = not made yet
+    # A = flat faces of 350 mm2, B = flat circles from small to large, C = hemisphere, D = twin circles
     "A1": {"label": "Rectangle 35 x 10", "shape": "rect", "w": 35.0, "h": 10.0, "area": 350, "printed": True},
-    "A2": {"label": "Circle D21.1", "shape": "circle", "d": 21.1, "area": 350, "printed": True},
-    "A3": {"label": "Square 18.7", "shape": "rect", "w": 18.7, "h": 18.7, "area": 350, "printed": True},
-    "A4": {"label": "Triangle 28.4", "shape": "triangle", "side": 28.4, "area": 350, "printed": True},
+    "A2": {"label": "Square 18.7", "shape": "rect", "w": 18.7, "h": 18.7, "area": 350, "printed": True},
+    "A3": {"label": "Triangle 28.4", "shape": "triangle", "side": 28.4, "area": 350, "printed": True},
     "B1": {"label": "Circle D15", "shape": "circle", "d": 15.0, "area": 177, "printed": True},
-    "B2": {"label": "Circle D30", "shape": "circle", "d": 30.0, "area": 707, "printed": False},
-    "B3": {"label": "Circle D45", "shape": "circle", "d": 45.0, "area": 1590, "printed": False},
+    "B2": {"label": "Circle D21.1", "shape": "circle", "d": 21.1, "area": 350, "printed": True},
+    "B3": {"label": "Circle D30", "shape": "circle", "d": 30.0, "area": 707, "printed": True},
+    "B4": {"label": "Circle D45", "shape": "circle", "d": 45.0, "area": 1590, "printed": True},
     "C1": {"label": "Hemisphere D21.1", "shape": "sphere", "d": 21.1, "area": None, "printed": True},
     "D1": {"label": "Twin circles, 21.5 apart", "shape": "pair", "d": 15.0, "gap": 21.5, "area": 353, "printed": True},
     "D2": {"label": "Twin circles, 43 apart", "shape": "pair", "d": 15.0, "gap": 43.0, "area": 353, "printed": True},
@@ -92,7 +93,7 @@ def default_plan() -> list[dict]:
         rows.append((sponge, "A1", "pilot"))
         rows += [(sponge, "A1", f"r{r}_{s}") for r, s in ((1, "left"), (1, "right"), (2, "right"), (2, "left"),
                                                           (3, "right"), (3, "left"), (4, "right"), (4, "left"))]
-        for indenter in ("A2", "A3", "A4", "B1", "C1", "D1", "D2", "D3"):
+        for indenter in ("B1", "B2", "B3", "B4", "A2", "A3", "C1", "D1", "D2", "D3"):
             rows += [(sponge, indenter, "center"), (sponge, indenter, "r2_on_pads")]
         rows.append((sponge, "A1", "r2_left_repeat"))
     return [plan_row(i + 1, *row) for i, row in enumerate(rows)]
@@ -117,8 +118,9 @@ class SensorCheck:
 
     def reset(self) -> None:
         self.status, self.error, self.port = "off", None, None
-        self.raw = self.delta = self.on = self.active = self.ever = None
+        self.raw = self.delta = self.on = self.active = self.ever = self.peak = None
         self.frames, self.times, self.zero_request = 0, deque(maxlen=30), False
+        self.base, self.samples, self.t_base, self.recent = None, [], None, deque(maxlen=3)
 
     def running(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
@@ -142,6 +144,52 @@ class SensorCheck:
     def rezero(self) -> None:
         self.zero_request = True
 
+    def feed(self, grid, scale: float = 4095.0 / 255.0) -> None:
+        """One tactile frame (ADC counts, R1C1 first) through the demo's signal handling."""
+        import numpy as np
+        now = time.perf_counter()
+        self.frames += 1
+        self.times.append(now)
+        self.raw = np.asarray(grid).astype(int)
+        g = np.asarray(grid, float) / scale               # 8-bit-equivalent counts, like the demo
+        if self.zero_request or self.base is None and self.t_base is None:
+            self.zero_request, self.base, self.samples, self.t_base = False, None, [], now
+            self.recent = deque(maxlen=3)
+            self.delta = self.active = self.ever = self.peak = None
+        if self.base is None:                             # hands off: these readings are the zero
+            self.status = "zeroing"
+            self.samples.append(g)
+            if now - self.t_base >= self.BASELINE_S and len(self.samples) >= 8:
+                stack = np.stack(self.samples)
+                self.base = np.median(stack, axis=0)
+                sigma = 1.4826 * np.median(np.abs(stack - self.base), axis=0)
+                self.on = np.maximum(self.THRESHOLD, 6.0 * sigma)   # a noisy pad gets a higher bar
+                self.active = np.zeros(g.shape, bool)
+                self.ever = np.zeros(g.shape, bool)
+                self.peak = np.zeros(g.shape)
+            return
+        self.recent.append(g)
+        g = np.median(np.stack(self.recent), axis=0)      # drops single-frame glitches
+        delta = self.base - g                             # pressure lowers the reading
+        on, off = self.on, 0.6 * self.on
+        active = (delta > on) | (self.active & (delta > off))
+        idle = ~active                                    # untouched pads follow slow drift
+        rate = np.where(delta < -on, 0.25, 0.02)
+        self.base[idle] += (rate * (g - self.base))[idle]
+        self.delta, self.active, self.ever = delta, active, self.ever | active
+        self.peak = np.maximum(self.peak, delta)          # strongest change per pad since the last zero
+        self.status = "live"
+
+    def follow(self, port: str) -> None:
+        """A recording owns the board: its frames arrive through feed()."""
+        self.stop()
+        self.reset()
+        self.status, self.port = "connecting", port
+
+    def release(self) -> None:
+        if not self.running():
+            self.reset()
+
     def run(self, stop_event: threading.Event) -> None:
         import numpy as np
         source = None
@@ -156,7 +204,6 @@ class SensorCheck:
             source.start()
             self.port = "simulated" if self.simulate else getattr(source, "port_name", None)
             scale = float(getattr(source, "adc_max", 4095.0)) / 255.0
-            base, samples, t_base, recent = None, [], None, deque(maxlen=3)
             started = time.perf_counter()
             while not stop_event.is_set():
                 if source.error:
@@ -170,37 +217,7 @@ class SensorCheck:
                 if newest is None:
                     time.sleep(0.005)
                     continue
-                now = time.perf_counter()
-                self.frames += 1
-                self.times.append(now)
-                self.raw = np.asarray(newest[2]).astype(int)
-                g = np.asarray(newest[2], float) / scale
-                if self.zero_request:
-                    self.zero_request, base, samples, t_base = False, None, [], None
-                    recent.clear()
-                    self.delta = self.active = self.ever = None
-                if base is None:                          # hands off: these readings are the zero
-                    self.status = "zeroing"
-                    t_base = now if t_base is None else t_base
-                    samples.append(g)
-                    if now - t_base >= self.BASELINE_S and len(samples) >= 8:
-                        stack = np.stack(samples)
-                        base = np.median(stack, axis=0)
-                        sigma = 1.4826 * np.median(np.abs(stack - base), axis=0)
-                        self.on = np.maximum(self.THRESHOLD, 6.0 * sigma)   # a noisy pad gets a higher bar
-                        self.active = np.zeros(g.shape, bool)
-                        self.ever = np.zeros(g.shape, bool)
-                    continue
-                recent.append(g)
-                g = np.median(np.stack(recent), axis=0)   # drops single-frame glitches
-                delta = base - g                          # pressure lowers the reading
-                on, off = self.on, 0.6 * self.on
-                active = (delta > on) | (self.active & (delta > off))
-                idle = ~active                            # untouched pads follow slow drift
-                rate = np.where(delta < -on, 0.25, 0.02)
-                base[idle] += (rate * (g - base))[idle]
-                self.delta, self.active, self.ever = delta, active, self.ever | active
-                self.status = "live"
+                self.feed(newest[2], scale)
         except Exception as problem:                      # the port is busy, the board is unplugged, ...
             self.error, self.status = str(problem).splitlines()[0] if str(problem) else repr(problem), "error"
         finally:
@@ -217,7 +234,7 @@ class SensorCheck:
         return {"status": self.status, "error": self.error, "port": self.port, "frames": self.frames,
                 "fps": None if fps is None else round(fps, 1),
                 "age": round(time.perf_counter() - times[-1], 2) if times else None,
-                "raw": None if self.raw is None else [[int(v) for v in row] for row in self.raw], "delta": numbers(self.delta), "on": numbers(self.on),
+                "raw": None if self.raw is None else [[int(v) for v in row] for row in self.raw], "delta": numbers(self.delta), "on": numbers(self.on), "peak": numbers(self.peak),
                 "active": flags(self.active), "responded": flags(self.ever)}
 
 
@@ -241,9 +258,9 @@ class Job:
         def pump(process=self.process):
             for line in process.stdout:
                 line = line.rstrip()
+                if on_line and on_line(line):              # the caller took the line: keep it out of the log
+                    continue
                 self.lines.append(line)
-                if on_line:
-                    on_line(line)
             process.wait()
             self.info["returncode"] = process.returncode
             self.info["finished"] = time.time()
@@ -389,21 +406,36 @@ class App:
                 self.sensor.stop()
             command = [sys.executable, "-u", str(HERE / "capture_d405s_tactile.py"), "--output", str(self.root),
                        "--sponge", row["sponge"], "--indenter", row["indenter"], "--position", row["position"],
-                       "--stop-file", str(self.stop_file)]
+                       "--stop-file", str(self.stop_file), "--print-pads"]
             info = {"row": row_id, "session": None, "streaming": False}
 
-            def on_line(line: str) -> None:
+            def on_line(line: str) -> bool | None:
+                if line.startswith("PADS "):               # one tactile frame: to the live view, not the log
+                    try:
+                        values = [int(v) for v in line.split()[2:]]
+                        if len(values) == 16:
+                            self.sensor.feed([values[i:i + 4] for i in range(0, 16, 4)])
+                    except ValueError:
+                        pass
+                    return True
                 if line.startswith("Session directory:"):
                     self.capture.info["session"] = Path(line.split(":", 1)[1].strip()).name
+                if line.startswith("ESP32 board on"):
+                    self.sensor.follow(line.split()[3].rstrip(":"))
                 if line.startswith("Capture running"):
                     self.capture.info["streaming"] = True
                     self.capture.info["recording_since"] = time.time()
 
-            self.capture.start(command, info, on_line, lambda _code: self.stop_file.unlink(missing_ok=True))
+            def on_exit(_code: int) -> None:
+                self.stop_file.unlink(missing_ok=True)
+                self.sensor.release()
+
+            self.capture.start(command, info, on_line, on_exit)
 
     def stop_capture(self) -> None:
         if self.capture.running():
             self.stop_file.write_text("stop", encoding="utf-8")
+            self.capture.info.setdefault("stopping_since", time.time())
 
     def upload(self, name: str, filename: str, body: bytes) -> None:
         session = self.session_dir(name)

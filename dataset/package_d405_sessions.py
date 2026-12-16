@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import shutil
 import sys
 import zipfile
@@ -53,6 +54,8 @@ def describe(session: Path) -> dict:
     """Facts about one session for sessions.csv, or the reason it is not packaged."""
     row = {"capture": session.name, "included": "no", "reason": ""}
     alignment = session / "force_alignment" / "alignment.json"
+    if (session / "discarded.txt").exists():
+        return {**row, "reason": "marked as discarded on the collection page"}
     if not (session / "sensor_raw.csv").exists():
         return {**row, "reason": "no sensor_raw.csv"}
     if not alignment.exists():
@@ -69,7 +72,14 @@ def describe(session: Path) -> dict:
     side = "left" if cols_hit == {1, 2} else "right" if cols_hit == {3, 4} else "middle"
     pad_row = top[0][0] if len(rows_hit) == 1 else 0
     holds = checks.get("holds", [])
+    info = json.loads((session / "session.json").read_text(encoding="utf-8")) if (session / "session.json").exists() else {}
+    condition = info.get("condition") or {}             # sponge / indenter / position, from collect_app.py
+    short = [f"{serial[-4:]}: {c['tactile_frames_without_depth']}" for serial, c in sorted((info.get("d405") or {}).items())
+             if c.get("tactile_frames_without_depth")]
     row.update({
+        "sponge": condition.get("sponge") or "", "indenter": condition.get("indenter") or "",
+        "position": condition.get("position") or "", "holds": len(holds),
+        "frames_without_image": "; ".join(short),
         "pad_row": pad_row, "side": side, "pressed_pads": "+".join(f"r{r}c{c}" for r, c in top),
         "strongest_pad_counts": int(drop.max()), "pads_over_100_counts": int((drop > 100).sum()),
         "tactile_frames": len(adc), "frames_with_force_label": a["frames_labelled"],
@@ -87,8 +97,10 @@ def describe(session: Path) -> dict:
         "mark10_export": a["export"]})
     if "holds" not in checks:
         return {**row, "reason": "aligned with an old align_force_d405.py (no hold check); re-run it"}
-    if checks.get("holds_with_lost_tactile_signal"):
-        return {**row, "reason": f"tactile signal lost in {len(checks['holds_with_lost_tactile_signal'])} hold(s)"}
+    lost = len(checks.get("holds_with_lost_tactile_signal") or [])
+    row["holds_with_lower_tactile_signal"] = lost
+    if lost and not row["position"]:                    # on-pad presses of the first data set: a lost wire
+        return {**row, "reason": f"tactile signal lost in {lost} hold(s)"}
     return {**row, "included": "yes"}
 
 
@@ -96,6 +108,13 @@ def name_sessions(rows: list[dict]) -> None:
     """Give every packaged session its group number (or 'optional') and folder name."""
     taken = set()
     for row in sorted((r for r in rows if r["included"] == "yes"), key=lambda r: r["capture"], reverse=True):
+        if row["sponge"] and row["indenter"] and row["position"]:   # a planned condition: named after it
+            key = (row["sponge"], row["indenter"], row["position"])
+            label = f"{row['sponge']}_{row['indenter']}_{row['position'].replace('_', '-')}"
+            row["group"] = label if key not in taken else "optional"
+            row["folder"] = label if key not in taken else f"optional_{label}_{row['capture'].split('_')[2]}"
+            taken.add(key)
+            continue
         key = (row["pad_row"], row["side"])                         # the newest capture of a position wins
         if key in GROUPS and key not in taken:
             taken.add(key)
@@ -107,7 +126,7 @@ def name_sessions(rows: list[dict]) -> None:
             row["folder"] = f"optional_{place}_{row['capture'].split('_')[1]}"
 
 
-def copy_session(source: Path, target: Path) -> int:
+def copy_session(source: Path, target: Path, link: bool = False) -> int:
     copied = 0
     for item in sorted(source.rglob("*")):
         relative = item.relative_to(source)
@@ -118,7 +137,11 @@ def copy_session(source: Path, target: Path) -> int:
             destination.mkdir(parents=True, exist_ok=True)
         elif not destination.exists() or destination.stat().st_size != item.stat().st_size:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(item, destination)
+            if link:                                  # a second name for the same file: no extra disk space
+                destination.unlink(missing_ok=True)
+                os.link(item, destination)
+            else:
+                shutil.copy2(item, destination)
             copied += 1
     return copied
 
@@ -133,10 +156,63 @@ def session_table(rows: list[dict]) -> str:
         f"{r['sink_max_mm']:.1f} | {r['sink_residual_rms_mm']:.2f} | {r['tactile_load_correlation']:.2f} |" for r in rows)
 
 
-def readme(rows: list[dict], worlds: dict) -> str:
-    groups = sorted((r for r in rows if r["group"] != "optional"), key=lambda r: r["group"])
+def condition_table(rows: list[dict], plan: dict) -> str:
+    head = ("| folder | sponge | indenter | position | indenter centre x, y (mm) | pads that responded most | tactile frames | "
+            "with a force label | holds | load at the holds (N) | largest sink (mm) | sink residual (mm) | tactile-load corr. |\n"
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+    lines = []
+    for r in rows:
+        spot = plan.get((r["sponge"], r["indenter"], r["position"]), {})
+        centre = f"{spot['x']:g}, {spot['y']:g}" if "x" in spot else ""
+        lines.append(f"| `{r['folder']}` | {r['sponge']} | {r['indenter']} | {r['position']} | {centre} | {r['pressed_pads']} | "
+                     f"{r['tactile_frames']} | {r['frames_with_force_label']} | {r['holds']} | "
+                     f"{r['hold_load_min_N']:.1f}-{r['hold_load_max_N']:.1f} | {r['sink_max_mm']:.1f} | "
+                     f"{r['sink_residual_rms_mm']:.2f} | {r['tactile_load_correlation']:.2f} |")
+    return head + "\n".join(lines)
+
+
+def campaign_sessions_text(rows: list[dict], plan: dict, indenters: dict) -> str:
+    """The 'sessions' section for a campaign recorded with collect_app.py (sponge x indenter x position)."""
+    used = sorted({r["indenter"] for r in rows})
+    faces = "\n".join(f"- `{k}`: {indenters[k]['label']} (mm)" + (f", contact area {indenters[k]['area']} mm2" if indenters[k].get("area") else "")
+                      for k in used if k in indenters)
+    spots = "\n".join(f"- `{r['position']}` ({r['indenter']}): {plan[(r['sponge'], r['indenter'], r['position'])].get('desc', '')}"
+                      for r in rows if (r["sponge"], r["indenter"], r["position"]) in plan)
+    return f"""Each session is one condition: a sponge (`A`, `B`, `C`: three different sponges, one tactile film moved from
+sponge to sponge), an indenter shape and a position on the film. The sample was moved under the indenter
+between sessions; the press program is the same in all of them. The folder name is
+`<sponge>_<indenter>_<position>`. This package holds {len(rows)} condition(s); the campaign is still being recorded.
+
+{condition_table(rows, plan)}
+
+Indenters in this package:
+
+{faces or "- see sessions.csv"}
+
+Positions (planned, set by hand, so good to a few mm): x to the right and y downwards from the film centre in a
+top view with pad R1C1 at the top left; the pads are 8 x 8 mm on a 21.5 mm pitch, so the pad centres are at
+-32.25, -10.75, 10.75 and 32.25 mm. Not every position is on the pads: some cover a pad partly, some none.
+
+{spots or "- see sessions.csv"}
+"""
+
+
+def readme(rows: list[dict], worlds: dict, plan: dict | None = None, indenters: dict | None = None) -> str:
+    campaign = all(r["sponge"] and r["indenter"] and r["position"] for r in rows)
+    groups = sorted((r for r in rows if r["group"] != "optional"), key=lambda r: str(r["group"]))
     optional = [r for r in rows if r["group"] == "optional"]
-    missing = sorted(set(GROUPS.values()) - {r["group"] for r in groups})
+    missing = [] if campaign else sorted(set(GROUPS.values()) - {r["group"] for r in groups})
+    anchors = f"{min(r['anchors'] for r in rows)}-{max(r['anchors'] for r in rows)}"
+    frames = int(np.median([r["tactile_frames"] for r in rows]))
+    labelled = int(np.median([r["frames_with_force_label"] for r in rows]))
+    loads = f"{min(r['hold_load_min_N'] for r in rows):.1f} N to {max(r['hold_load_max_N'] for r in rows):.1f} N"
+    per_session = f"{sum(r['bytes'] for r in rows) / len(rows) / 1e9:.1f}"
+    sessions_text = campaign_sessions_text(groups, plan or {}, indenters or {}) if campaign else f"""The indenter covers two neighbouring pads. The 16 pads were covered in eight positions -- rows 1 to 4,
+left half (columns 1+2) or right half (columns 3+4) -- one session per position. The sponge was
+moved under the indenter between sessions; the press program is the same in all of them.
+
+{session_table(groups)}
+"""
     remarks = "\n".join(f"- `{r['folder']}`: {r['note']}" for r in groups + optional if r.get("note"))
     cameras = "\n".join(
         f"| {s} | ({w['color_position_world'][0]:.0f}, {w['color_position_world'][1]:.0f}, "
@@ -144,25 +220,20 @@ def readme(rows: list[dict], worlds: dict) -> str:
         f"{w['depth_check'].get('median_mm', float('nan')):+.2f} mm |" for s, w in sorted(worlds.items()))
     created = sorted(w["created_utc"][:10] for w in worlds.values())[0] if worlds else "?"
     example = groups[0]["folder"] if groups else rows[0]["folder"]
-    optional_text = ("\n### Optional sessions\n\nExtra recordings that are not one of the eight positions. "
+    optional_text = ("\n### Optional sessions\n\nExtra recordings: an earlier take of a condition, or not one of the planned positions. "
                      "Same layout and labels; use them or not.\n\n" + session_table(optional) + "\n") if optional else ""
     missing_text = (f"\nNot in this package yet: group(s) {', '.join(map(str, missing))}.\n" if missing else "")
     return f"""# D405 + 4x4 tactile press dataset
 
-Presses of a rectangular indenter on a 4x4 Velostat tactile film taped on a sponge, recorded with
+Presses of an indenter on a 4x4 Velostat tactile film taped on a sponge, recorded with
 several RealSense D405 depth cameras (one d405_<serial> folder each), the tactile board and a Mark-10 test frame (load and crosshead
 travel). Goal of the project: predict force and the deformation of the soft sample from the tactile
 frame alone; the cameras and the test frame only provide the training labels.
 
 ## The sessions
 
-The indenter covers two neighbouring pads. The 16 pads were covered in eight positions -- rows 1 to 4,
-left half (columns 1+2) or right half (columns 3+4) -- one session per position. The sponge was
-moved under the indenter between sessions; the press program is the same in all of them.
-
-{session_table(groups)}
-{missing_text}{optional_text}
-Columns: "pads under the indenter" are the two pads that responded most. "Tactile sum" is the summed
+{sessions_text}{missing_text}{optional_text}
+Columns: "pads under the indenter" / "pads that responded most" are the two pads with the largest drop. "Tactile sum" is the summed
 drop of all pads, lightest to heaviest hold. "Sink" and its residual are explained below.
 `sessions.csv` has the same rows with more columns, including the original capture name.
 
@@ -170,9 +241,9 @@ Remarks on single sessions:
 
 {remarks or "- none"}
 
-Every session here passed two checks: the force alignment found its anchors (40-48 per session), and
-no hold reads less than half of a lighter hold of the same session (a session where a tactile wire
-lost contact fails this; such sessions were re-recorded and are not in the package).
+In every session here the force alignment found its anchors ({anchors} per session). A second check looks
+for holds whose summed tactile signal is less than half that of a lighter hold of the same session
+(what a tactile wire losing contact looks like); sessions where it fires are named in the remarks above.
 
 ## What one session contains
 
@@ -191,10 +262,11 @@ sessions/{example}/
   force_alignment/<Mark-10 export>.csv  the raw export (its own clock, 100 Hz)
 ```
 
-`NNNNNNNNN` is the tactile `frame_index`, zero-padded: every tactile frame has exactly one depth
-and one colour image per camera, the D405 frame nearest in time (the cameras ran at 15 fps; `dt_ms`
-in `frames.csv`, median about 17 ms, at most about 50 ms in the eight groups). Each session is
-about 6.5 minutes, 2300 frames, 4.7 GB.
+`NNNNNNNNN` is the tactile `frame_index`, zero-padded: a tactile frame has one depth and one colour
+image per camera, the D405 frame nearest in time (the cameras ran at 15 fps; `dt_ms` in `frames.csv`,
+median about 17 ms). A camera that dropped out for a moment leaves frames without an image: they are
+listed in the remarks above and as `frames_without_image` in `sessions.csv`; `frames.csv` of that camera
+has the frames that do exist. A session is typically {frames} frames and about {per_session} GB.
 
 ### sensor_raw.csv
 
@@ -216,7 +288,7 @@ seconds of the session (nothing touches the sample then). Pad noise is about 10 
 | `sink_mm` | how far the sample surface next to the indenter has sunk, from the D405s (see below) |
 | `clock` | `anchored` (between two clock anchors), `extrapolated`, or `outside` (the export does not cover this frame; the label columns are empty) |
 
-About 2150 frames per session carry labels; the rest are before the press program started or after
+About {labelled} frames per session carry labels; the rest are before the press program started or after
 it ended.
 
 The test frame does not stream to the capture PC and its export clock runs about 7 % slow, unevenly.
@@ -227,8 +299,8 @@ on loading ramps, and the clock runs between them.
 
 ### The press program (the same in every session)
 
-One quick press to 25 mm travel; ten holds of about 10 s at 10, 12, ... 28 mm travel (about 2.5 N
-to 22 N) with the crosshead fully retracted in between; a slow ramp (about 0.8 mm/s) to 20 mm, a
+One quick press to 25 mm travel; ten holds of about 10 s at 10, 12, ... 28 mm travel (about
+{loads} here) with the crosshead fully retracted in between; a slow ramp (about 0.8 mm/s) to 20 mm, a
 hold, and a slow ramp back; one more quick press. The fast ramps move at 8-19 mm/s, so there are
 only a few frames on each of them -- the holds and the slow ramp are the reliable parts.
 
@@ -243,7 +315,7 @@ factory intrinsics kept):
 {cameras}
 
 - World frame: origin on the platform at one corner of where the calibration board lay, X and Y in
-  the plane of the platform, **Z up**, millimetres. The unpressed top of the sponge is at Z of about 44 mm.
+  the plane of the platform, **Z up**, millimetres.
 - `X_cam = R_world_to_depth @ X_world + t_world_to_depth` for the depth frame (and the same with
   `..._to_color` for the colour camera).
 - Depth in mm = PNG value x `depth_scale_m` x 1000 (the scale is 0.0001 m, i.e. 0.1 mm units).
@@ -283,7 +355,7 @@ the sponge recovers slowly.
   unloading than on loading (slow ramp, 16 mm travel: about 10-12 N against 4 N) and it relaxes
   10-15 % during a hold, while the sink is the same within 0.1 mm.
 - **Pads differ a lot in sensitivity.** The strongest pad of a session reaches anything from about
-  450 to 1800 counts at the same 21 N, and a single pad flattens out well before the load does; at
+  {min(r['strongest_pad_counts'] for r in rows)} to {max(r['strongest_pad_counts'] for r in rows)} counts at the heaviest hold, and a single pad flattens out well before the load does; at
   higher loads the response grows mostly by spreading to neighbouring pads. Use the whole 4x4 frame.
 - The film is taped on, wrinkles at deep presses, and its lead wires show as thin outliers in the
   height maps.
@@ -299,6 +371,8 @@ def main() -> int:
     parser.add_argument("--calibration", type=Path, default=REPO_ROOT / "calibration")
     parser.add_argument("--exclude", nargs="*", default=[], metavar="CAPTURE", help="capture names to leave out")
     parser.add_argument("--zip", action="store_true", help="also write <out>.zip (no compression)")
+    parser.add_argument("--link", action="store_true",
+                        help="hard-link the session files instead of copying them (same disk only; uses no extra space)")
     parser.add_argument("--dry-run", action="store_true", help="only list what would be packaged")
     args = parser.parse_args()
 
@@ -317,6 +391,13 @@ def main() -> int:
             if row["tactile_gaps"] and not remark:           # a hand-written note already covers its gaps
                 remark.append(f"tactile frames missing for {row['tactile_gaps']} into the session "
                               "(a lost reply of the tactile board).")
+            if row.get("holds_with_lower_tactile_signal"):
+                remark.append(f"in {row['holds_with_lower_tactile_signal']} hold(s) the summed tactile signal is less than half that of a "
+                              "lighter hold. With the indenter only partly on the pads this can be the film shifting; "
+                              "it can also be a wire losing contact. Look at alignment.png before using the tactile data.")
+            if row["frames_without_image"]:
+                remark.append(f"tactile frames without a depth image (camera: count): {row['frames_without_image']} "
+                              "-- that camera restarted during the recording.")
             row["note"] = " ".join(remark)
             print(f"{row['capture']} -> {row['folder']}  ({row['pressed_pads']}, {row['tactile_frames']} frames)")
         else:
@@ -324,7 +405,8 @@ def main() -> int:
     packaged = [r for r in rows if r["included"] == "yes"]
     if not packaged:
         sys.exit("no session is ready to package")
-    missing = sorted(set(GROUPS.values()) - {r["group"] for r in packaged})
+    campaign = all(r["sponge"] and r["indenter"] and r["position"] for r in packaged)
+    missing = [] if campaign else sorted(set(GROUPS.values()) - {r["group"] for r in packaged})
     if missing:
         print(f"groups still missing: {missing}")
     if args.dry_run:
@@ -342,18 +424,25 @@ def main() -> int:
     for path in CODE:
         shutil.copy2(path, out / "code" / path.name)
     for row in packaged:
-        copied = copy_session(args.root / row["capture"], out / "sessions" / row["folder"])
+        copied = copy_session(args.root / row["capture"], out / "sessions" / row["folder"], args.link)
+        row["bytes"] = sum(f.stat().st_size for f in (out / "sessions" / row["folder"]).rglob("*") if f.is_file())
         print(f"  {row['folder']}: {copied} files copied")
     for stale in sorted(p for p in (out / "sessions").iterdir() if p.is_dir()):
         if stale.name not in {r["folder"] for r in packaged}:
             print(f"  NOTE: sessions/{stale.name} is in the package folder but not part of this build; remove it by hand")
     fields = ["group", "folder", "capture", "pressed_pads"] + sorted(
-        k for k in packaged[0] if k not in ("group", "folder", "capture", "pressed_pads", "included", "reason"))
+        k for k in packaged[0] if k not in ("group", "folder", "capture", "pressed_pads", "included", "reason", "bytes"))
     with (out / "sessions.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(sorted(packaged, key=lambda r: (r["group"] == "optional", str(r["group"]))))
-    (out / "README.md").write_text(readme(packaged, worlds), encoding="utf-8")
+    plan, indenters = {}, {}
+    if (args.root / "plan.json").exists():                         # the campaign plan of collect_app.py
+        plan = {(r["sponge"], r["indenter"], r["position"]): r
+                for r in json.loads((args.root / "plan.json").read_text(encoding="utf-8"))}
+        sys.path.insert(0, str(CODE[1].parent))
+        from collect_app import INDENTERS as indenters
+    (out / "README.md").write_text(readme(packaged, worlds, plan, indenters), encoding="utf-8")
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     print(f"package: {out}  ({size / 1024 ** 3:.1f} GB, {len(packaged)} sessions)")
     if args.zip:
