@@ -1,0 +1,315 @@
+<title>4x4 Tactile Press Sessions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: summary first, then a position picker that drives one replay panel, then cross-position comparison and data status. */
+:root{
+  --bg:#f7f8fa; --panel:#ffffff; --line:#dfe3ea; --text:#161b24; --text2:#566074; --muted:#8a93a5;
+  --truth:#2a78d6; --same:#eb6834; --new:#1baf7a; --tact:#6250d6; --bad:#e34948;
+  --map-lo:#eef2f8; --map-hi:#0f3f8c; --pad-hi:#4a36c4; --div-neg:#2a78d6; --div-mid:#e9ebef; --div-pos:#eb6834; --nodata:#c9ced8;
+  --display:"Space Grotesk",Inter,system-ui,sans-serif; --body:Inter,system-ui,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#11141a; --panel:#1a1f28; --line:#2c3340; --text:#eef1f6; --text2:#a9b2c3; --muted:#78829a;
+  --truth:#5a9cf0; --same:#f2804f; --new:#3cc893; --tact:#9484f0; --bad:#f06a69;
+  --map-lo:#1d2430; --map-hi:#8fc0ff; --pad-hi:#a99bff; --div-neg:#5a9cf0; --div-mid:#2a303b; --div-pos:#f2804f; --nodata:#3a4250; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#11141a; --panel:#1a1f28; --line:#2c3340; --text:#eef1f6; --text2:#a9b2c3; --muted:#78829a;
+  --truth:#5a9cf0; --same:#f2804f; --new:#3cc893; --tact:#9484f0; --bad:#f06a69;
+  --map-lo:#1d2430; --map-hi:#8fc0ff; --pad-hi:#a99bff; --div-neg:#5a9cf0; --div-mid:#2a303b; --div-pos:#f2804f; --nodata:#3a4250; color-scheme:dark }
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--body)}
+main{max-width:1400px;margin:0 auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+h1{font:600 26px/1.2 var(--display);margin:0;text-wrap:balance}
+h2{font:600 17px/1.3 var(--display);margin:0;text-wrap:balance}
+h3{font:600 13px/1.3 var(--body);margin:0;color:var(--text2)}
+p{margin:0;max-width:78ch}
+.lead{font-size:16px}
+.sub{color:var(--text2)}
+section{display:flex;flex-direction:column;gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tile .k{color:var(--text2);font-size:12px}
+.tile .v{font:600 26px/1.15 var(--display);font-variant-numeric:tabular-nums}
+.tile .v small{font:500 14px var(--body);color:var(--text2)}
+.tile .n{color:var(--muted);font-size:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px}
+.pick{font:inherit;color:inherit;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.pick:hover{border-color:var(--muted)}
+.pick:focus-visible{outline:2px solid var(--truth);outline-offset:2px}
+.pick[aria-pressed="true"]{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.pick canvas{width:72px;height:72px;border-radius:4px}
+.pick b{font-weight:600}
+.pick span{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.bar button{font:600 13px var(--body);color:var(--bg);background:var(--text);border:0;border-radius:6px;padding:7px 14px;cursor:pointer;min-width:74px}
+.bar button:focus-visible,.bar input:focus-visible{outline:2px solid var(--truth);outline-offset:2px}
+.bar input[type=range]{flex:1;min-width:160px}
+.bar .clock{font-variant-numeric:tabular-nums;color:var(--text2);min-width:230px}
+.replay{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:16px}
+@media (max-width:820px){.replay{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+#padc{width:100%;max-width:296px;aspect-ratio:1;align-self:center}
+.read{display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-variant-numeric:tabular-nums}
+.read dt{color:var(--text2)} .read dd{margin:0;text-align:right;font-weight:500}
+.read .grp{grid-column:1/-1;color:var(--muted);font-size:12px;margin-top:6px;letter-spacing:.04em;text-transform:uppercase}
+.chart{display:flex;flex-direction:column;gap:4px}
+.chart canvas{width:100%;height:150px;cursor:crosshair;touch-action:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text2)}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.maps figure{margin:0;display:flex;flex-direction:column;gap:6px}
+.maps canvas{width:100%;image-rendering:pixelated;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.maps canvas.photo{image-rendering:auto;aspect-ratio:16/9}
+.maps figcaption{font-size:12px;color:var(--text2)}
+.scale{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
+.scale i{display:block;height:8px;flex:1;max-width:160px;border-radius:4px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+#curve{width:100%;height:300px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--text2);font-size:12px}
+td.num{text-align:right;white-space:nowrap}
+.mini{display:inline-block;height:8px;border-radius:0 4px 4px 0;vertical-align:middle;margin-right:6px}
+tr.sel td{background:color-mix(in srgb,var(--truth) 9%,transparent)}
+.pill{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--text2);white-space:nowrap}
+.pill.ok{border-color:var(--new);color:var(--new)} .pill.part{border-color:var(--same);color:var(--same)}
+ul{margin:0;padding-left:18px;max-width:90ch;display:flex;flex-direction:column;gap:4px}
+.empty{color:var(--text2);border:1px dashed var(--line);border-radius:8px;padding:14px}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:8px">
+  <h1>4×4 tactile press sessions, 7 December 2026</h1>
+  <p class="lead"><b>The film predicts force and surface sink well at a position it has seen, and about half as well at a position it has never seen.</b> Nine recordings press a rectangular indenter on different pad pairs of the 4×4 film with the same press program. Force labels come from the Mark-10, sink labels from the D405 depth cameras.</p>
+  <p class="sub">Only about 7.5 GB of the roughly 42 GB package was in the download, so depth and colour images exist for a few sessions only. Tactile data is complete for all nine sessions; force and sink labels for eight (the labels of row 1, left were not in the download).</p>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<section>
+  <h2>Pick a position</h2>
+  <p class="sub">Each card shows the 4×4 film at the deepest hold of that session (darker = stronger response). The number is the force error when this position is left out of training.</p>
+  <div class="picker" id="picker"></div>
+</section>
+
+<section>
+  <div class="bar">
+    <button id="play" type="button">Play</button>
+    <input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Frame">
+    <span class="clock" id="clock">Loading data…</span>
+  </div>
+  <h2 id="sesTitle">Replay</h2>
+  <p class="sub" id="sesNote"></p>
+  <div class="replay">
+    <div class="panel">
+      <h3>Tactile film, response in ADC counts</h3>
+      <canvas id="padc" width="592" height="592"></canvas>
+      <dl class="read" id="read"></dl>
+    </div>
+    <div class="panel">
+      <div class="chart"><h3>Force (N)</h3><div class="legend" id="lgF"></div><canvas id="cF"></canvas></div>
+      <div class="chart"><h3>Surface sink next to the indenter (mm)</h3><div class="legend" id="lgS"></div><canvas id="cS"></canvas></div>
+      <div class="chart"><h3>Tactile response, sum of all 16 pads (counts)</h3><canvas id="cT"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Surface deformation from the depth cameras</h2>
+  <p class="sub" id="mapNote"></p>
+  <div id="mapWrap">
+    <div class="maps">
+      <figure><canvas class="photo" id="viewc"></canvas><figcaption>D405 colour image (camera …754)</figcaption></figure>
+      <figure><canvas id="mT"></canvas><figcaption>Measured drop, two D405s fused</figcaption></figure>
+      <figure><canvas id="mP"></canvas><figcaption>Predicted from the tactile frame only</figcaption></figure>
+      <figure><canvas id="mE"></canvas><figcaption>Predicted minus measured</figcaption></figure>
+    </div>
+    <div class="scale" style="margin-top:8px"><span>Drop 0 mm</span><i id="rampSeq"></i><span>20 mm</span><span style="margin-left:16px">Difference −4 mm</span><i id="rampDiv"></i><span>+4 mm</span></div>
+  </div>
+  <div class="empty" id="mapEmpty" hidden></div>
+</section>
+
+<section>
+  <h2>Across positions</h2>
+  <div class="two">
+    <div class="panel">
+      <h3>Tactile sum against load at the ten holds, one line per position</h3>
+      <canvas id="curve"></canvas>
+      <p class="sub">The selected position is drawn in colour. The same load gives very different tactile sums depending on which pads are pressed, which is what makes an unseen position hard.</p>
+    </div>
+    <div class="panel">
+      <h3>Mean error inside the presses, by position</h3>
+      <div class="scroll"><table id="errT"></table></div>
+      <p class="sub"><span class="dot" style="background:var(--same)"></span>Same position: the tested press is held out, other presses at this position are in training. <span class="dot" style="background:var(--new)"></span>New position: the whole session is held out.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>What was in the download</h2>
+  <div class="scroll"><table id="dataT"></table></div>
+</section>
+
+<section>
+  <h2>How to read these results</h2>
+  <ul id="notes"></ul>
+</section>
+</main>
+
+<script>
+(async () => {
+const $ = id => document.getElementById(id);
+const D = await (await fetch("data.json")).json(), SES = D.sessions, MAP = D.map, V = D.view;
+const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+async function atlas(src) {
+  const im = await loadImg(src), c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const px = g.getImageData(0, 0, im.width, im.height).data, out = new Uint8Array(MAP.n * MAP.h * MAP.w);
+  for (let k = 0; k < MAP.n; k++) { const ox = (k % MAP.cols) * MAP.w, oy = Math.floor(k / MAP.cols) * MAP.h;
+    for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) out[(k * MAP.h + y) * MAP.w + x] = px[((oy + y) * im.width + ox + x) * 4]; }
+  return out;
+}
+const [MT, MP] = await Promise.all([atlas("maps_true.png"), atlas("maps_pred.png")]);
+
+// ---------- colours from the theme tokens ----------
+let C = {};
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function readColors() { const cs = getComputedStyle(document.documentElement);
+  for (const k of ["bg", "panel", "line", "text", "text2", "muted", "truth", "same", "new", "tact", "bad", "map-lo", "map-hi", "pad-hi", "div-neg", "div-mid", "div-pos", "nodata"]) C[k] = cs.getPropertyValue("--" + k).trim();
+  $("rampSeq").style.background = `linear-gradient(90deg, ${C["map-lo"]}, ${C["map-hi"]})`;
+  $("rampDiv").style.background = `linear-gradient(90deg, ${C["div-neg"]}, ${C["div-mid"]}, ${C["div-pos"]})`; }
+const mix = (a, b, t) => { const A = hex(a), B = hex(b); return A.map((v, i) => Math.round(v + (B[i] - v) * t)); };
+const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
+const lum = a => (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / 255;
+const fmt = (v, n = 1, u = "") => v == null || !isFinite(v) ? "–" : v.toFixed(n) + u;
+
+// ---------- state ----------
+let si = SES.findIndex(s => s.id === MAP.session), k = 0, playing = false, timer = null;
+const S = () => SES[si];
+const tsum = (s, i) => { let a = 0; for (let j = 0; j < 16; j++) a += Math.max(0, s.resp[i * 16 + j]); return a; };
+SES.forEach(s => { s.sum = Array.from({ length: s.n }, (_, i) => tsum(s, i)); });
+
+// ---------- tiles ----------
+const sm = D.summary;
+$("tiles").innerHTML = [
+  ["same", "Force, position seen in training", sm.F_same, "N", sm.F_base],
+  ["new", "Force, position never seen", sm.F_new, "N", sm.F_base],
+  ["same", "Sink, position seen in training", sm.S_same, "mm", sm.S_base],
+  ["new", "Sink, position never seen", sm.S_new, "mm", sm.S_base]
+].map(([c, k, v, u, b]) => `<div class="tile"><span class="k"><span class="dot" style="background:var(--${c})"></span>${k}</span><span class="v">${v.toFixed(2)} <small>${u} mean error</small></span><span class="n">Always guessing the average: ${b.toFixed(2)} ${u}</span></div>`).join("");
+
+// ---------- pad drawing ----------
+function drawPads(cv, vals, big) {
+  const g = cv.getContext("2d"), W = cv.width, n = 4, gap = big ? 8 : 3, cell = (W - gap * (n - 1)) / n;
+  g.clearRect(0, 0, W, W);
+  for (let i = 0; i < 16; i++) { const t = Math.max(0, Math.min(1, vals[i] / 1000)), col = mix(C["map-lo"], C["pad-hi"], Math.sqrt(t));
+    const x = (i % 4) * (cell + gap), y = Math.floor(i / 4) * (cell + gap); g.fillStyle = rgb(col); g.beginPath(); g.roundRect(x, y, cell, cell, big ? 10 : 3); g.fill();
+    if (big) { g.fillStyle = lum(col) > 0.55 ? "#161b24" : "#ffffff"; g.font = "600 30px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(Math.round(vals[i]), x + cell / 2, y + cell / 2 - 8);
+      g.font = "400 20px Inter, system-ui, sans-serif"; g.globalAlpha = .75; g.fillText(D.pads[i], x + cell / 2, y + cell / 2 + 24); g.globalAlpha = 1; } }
+}
+
+// ---------- picker ----------
+function buildPicker() {
+  $("picker").innerHTML = SES.map((s, i) => `<button class="pick" type="button" data-i="${i}" aria-pressed="${i === si}"><canvas width="144" height="144"></canvas><b>${s.name}</b><span>${s.pads.replace("+", " + ")}</span><span>${s.labelled ? "New-position error " + s.mae.F_new.toFixed(1) + " N" : "No force labels yet"}</span></button>`).join("");
+  $("picker").querySelectorAll(".pick").forEach((b, i) => { drawPads(b.querySelector("canvas"), SES[i].peak, false); b.addEventListener("click", () => select(i)); });
+}
+
+// ---------- charts ----------
+function setup(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.max(50, Math.round(r.width * d)); cv.height = Math.round(r.height * d); const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return [g, r.width, r.height]; }
+const PADL = 40, PADR = 10, PADT = 8, PADB = 20;
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+function timeChart(cv, series, ymax) {
+  const s = S(), [g, W, H] = setup(cv), T = s.t[s.n - 1], x = t => PADL + (W - PADL - PADR) * t / T, y = v => H - PADB - (H - PADB - PADT) * v / ymax;
+  g.clearRect(0, 0, W, H); g.font = "11px Inter, system-ui, sans-serif"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = ymax * i / 4; g.strokeStyle = C.line; g.beginPath(); g.moveTo(PADL, y(v)); g.lineTo(W - PADR, y(v)); g.stroke(); g.fillStyle = C.text2; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(+v.toFixed(1), PADL - 6, y(v)); }
+  g.textAlign = "center"; g.textBaseline = "top"; for (let t = 0; t <= T; t += 60) g.fillText(t + " s", x(t), H - PADB + 5);
+  for (const q of series) { g.strokeStyle = C[q.c]; g.lineWidth = q.w || 1.5; g.beginPath(); let pen = false;
+    for (let i = 0; i < s.n; i++) { const v = q.y[i]; if (v == null) { pen = false; continue; } const X = x(s.t[i]), Y = y(Math.max(0, Math.min(ymax, v))); pen ? g.lineTo(X, Y) : g.moveTo(X, Y); pen = true; } g.stroke(); }
+  g.strokeStyle = C.text; g.lineWidth = 1; g.beginPath(); g.moveTo(x(s.t[k]), PADT); g.lineTo(x(s.t[k]), H - PADB); g.stroke();
+  for (const q of series) { const v = q.y[k]; if (v == null) continue; g.fillStyle = C[q.c]; g.strokeStyle = C.panel; g.lineWidth = 2; g.beginPath(); g.arc(x(s.t[k]), y(Math.max(0, Math.min(ymax, v))), 4, 0, 7); g.fill(); g.stroke(); }
+}
+function seekFrom(cv, ev) { const s = S(), r = cv.getBoundingClientRect(), T = s.t[s.n - 1], t = Math.max(0, Math.min(T, (ev.clientX - r.left - PADL) / (r.width - PADL - PADR) * T));
+  let lo = 0, hi = s.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; s.t[m] < t ? lo = m + 1 : hi = m; } k = lo; render(); }
+for (const id of ["cF", "cS", "cT"]) { const cv = $(id); let down = false;
+  cv.addEventListener("pointerdown", e => { down = true; cv.setPointerCapture(e.pointerId); seekFrom(cv, e); });
+  cv.addEventListener("pointermove", e => { if (down) seekFrom(cv, e); }); cv.addEventListener("pointerup", () => down = false); cv.addEventListener("pointercancel", () => down = false); }
+const lg = items => items.map(([c, t]) => `<span><span class="dot" style="background:var(--${c})"></span>${t}</span>`).join("");
+$("lgF").innerHTML = lg([["truth", "Mark-10"], ["same", "Tactile, position seen"], ["new", "Tactile, position never seen"]]);
+$("lgS").innerHTML = lg([["truth", "D405"], ["same", "Tactile, position seen"], ["new", "Tactile, position never seen"]]);
+
+// ---------- maps ----------
+function drawMap(cv, fn) { if (cv.width !== MAP.w) { cv.width = MAP.w; cv.height = MAP.h; } const g = cv.getContext("2d"), im = g.createImageData(MAP.w, MAP.h), o = k * MAP.h * MAP.w;
+  for (let i = 0; i < MAP.h * MAP.w; i++) { const c = fn(MT[o + i], MP[o + i]); if (c) { im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; } } g.putImageData(im, 0, 0); }
+const mm = b => MAP.lo + (b - 1) / 254 * (MAP.hi - MAP.lo);
+let seqLUT = [], divLUT = [];
+function buildLUT() { seqLUT = Array.from({ length: 256 }, (_, i) => mix(C["map-lo"], C["map-hi"], Math.sqrt(i / 255)));
+  divLUT = Array.from({ length: 256 }, (_, i) => i < 128 ? mix(C["div-neg"], C["div-mid"], i / 127) : mix(C["div-mid"], C["div-pos"], (i - 128) / 127)); }
+const seq = v => seqLUT[Math.round(Math.max(0, Math.min(1, v / MAP.hi)) * 255)];
+const sheets = {};
+function drawView() { const cv = $("viewc"), i = Math.floor(k / V.step), sh = Math.floor(i / V.per), j = i % V.per; if (cv.width !== V.w) { cv.width = V.w; cv.height = V.h; }
+  const c = sheets[sh]; if (c && c.im) { cv.getContext("2d").drawImage(c.im, (j % V.cols) * V.w, Math.floor(j / V.cols) * V.h, V.w, V.h, 0, 0, V.w, V.h); return; }
+  if (!c) { sheets[sh] = {}; loadImg("cam_" + sh + ".jpg").then(im => { sheets[sh].im = im; drawView(); }).catch(() => {}); } }
+
+// ---------- cross-position chart ----------
+function drawCurve() { const cv = $("curve"), [g, W, H] = setup(cv), L = SES.filter(s => s.labelled), xm = 25, ym = Math.ceil(Math.max(...L.flatMap(s => s.holds.map(h => h[1]))) / 1000) * 1000;
+  const x = v => 48 + (W - 48 - 14) * v / xm, y = v => H - 30 - (H - 30 - 10) * v / ym; g.clearRect(0, 0, W, H); g.font = "11px Inter, system-ui, sans-serif";
+  for (let i = 0; i <= 4; i++) { const v = ym * i / 4; g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(48, y(v)); g.lineTo(W - 14, y(v)); g.stroke(); g.fillStyle = C.text2; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(Math.round(v), 42, y(v)); }
+  g.textAlign = "center"; g.textBaseline = "top"; for (let v = 0; v <= xm; v += 5) g.fillText(v + " N", x(v), H - 24);
+  const line = (s, col, w) => { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = w; g.beginPath(); s.holds.forEach((h, i) => i ? g.lineTo(x(h[0]), y(h[1])) : g.moveTo(x(h[0]), y(h[1]))); g.stroke(); if (w > 1.5) s.holds.forEach(h => { g.beginPath(); g.arc(x(h[0]), y(h[1]), 3.5, 0, 7); g.fill(); }); };
+  L.forEach(s => { if (s !== S()) line(s, C.muted, 1.2); }); if (S().labelled) { line(S(), C.tact, 2.5); const h = S().holds[9]; g.fillStyle = C.text; g.textAlign = "right"; g.textBaseline = "bottom"; g.font = "600 12px Inter, system-ui, sans-serif"; g.fillText(S().name, Math.min(W - 16, x(h[0]) + 8), y(h[1]) - 8); } }
+
+// ---------- tables ----------
+function buildTables() {
+  const L = SES.filter(s => s.labelled), bar = (v, max, c) => `<span class="mini" style="width:${Math.round(60 * v / max)}px;background:var(--${c})"></span>${v.toFixed(2)}`;
+  $("errT").innerHTML = `<tr><th>Position</th><th>Force, seen (N)</th><th>Force, never seen (N)</th><th>Sink, seen (mm)</th><th>Sink, never seen (mm)</th></tr>` +
+    L.map(s => `<tr class="${s === S() ? "sel" : ""}"><td>${s.name}</td><td class="num">${bar(s.mae.F_same, 6, "same")}</td><td class="num">${bar(s.mae.F_new, 6, "new")}</td><td class="num">${bar(s.mae.S_same, 3, "same")}</td><td class="num">${bar(s.mae.S_new, 3, "new")}</td></tr>`).join("");
+  const cell = (s, c) => { const [d, col] = s.images[c], f = s.n; if (!d && !col) return `<span class="pill">none</span>`; const part = (n, t) => n >= f ? t : n ? `${t} ${Math.round(100 * n / f)}%` : ""; const txt = [part(d, "depth"), part(col, "colour")].filter(Boolean).join(", "); return `<span class="pill ${d >= f && col >= f ? "ok" : "part"}">${txt}</span>`; };
+  $("dataT").innerHTML = `<tr><th>Session</th><th>Pads pressed</th><th>Tactile frames</th><th>Force and sink labels</th>${D.cams.map(c => `<th>D405 …${c.slice(-3)}</th>`).join("")}<th>Remark from the dataset</th></tr>` +
+    SES.map(s => `<tr class="${s === S() ? "sel" : ""}"><td>${s.name}</td><td>${s.pads}</td><td class="num">${s.n}</td><td>${s.labelled ? `<span class="pill ok">yes</span>` : `<span class="pill">not in the download</span>`}</td>${D.cams.map(c => `<td>${cell(s, c)}</td>`).join("")}<td style="min-width:260px;color:var(--text2)">${s.note || ""}</td></tr>`).join("");
+}
+$("notes").innerHTML = [
+  "Every prediction uses only the 16 pad readings (and their change over the last 0.5 and 1.5 s). No camera image and no position label goes into the model.",
+  "<b>Position seen</b>: the tested press is held out, the other presses of that session and all other sessions are in training. <b>Position never seen</b>: the whole session is held out, so the pressed pads were never the pressed pads in training; this model uses the sorted pad responses so it does not depend on which pad is which.",
+  "Sink is the drop of the sponge surface in a ring next to the indenter, from the D405s. The surface under the indenter is hidden; its depth is the crosshead travel minus about 8 mm (the travel at first contact).",
+  "Errors are averaged over all frames inside a press, including the fast ramps where the force label is only good to about 0.1 s.",
+  "Row 4, left is the hardest unseen position: pads r4c1 and r4c2 respond two to three times more strongly than any other pad, so a model trained elsewhere overestimates there.",
+  "The deformation map exists for one session only (row 4, right), because it is the only one whose depth images from two cameras were in the download. Its prediction is tested by leaving out one press of that same session, so it says nothing yet about deformation maps at a new position.",
+  "All sessions use one sponge, one indenter and one press program with forces stepped in increasing order. The eight groups were recorded on one evening."
+].map(t => `<li>${t}</li>`).join("");
+
+// ---------- render ----------
+function render() {
+  const s = S(); $("seek").value = k; const r = s.resp.slice(k * 16, k * 16 + 16);
+  $("clock").textContent = `${s.t[k].toFixed(1)} s of ${s.t[s.n - 1].toFixed(0)} s · frame ${k + 1} / ${s.n}`;
+  drawPads($("padc"), r, true);
+  const row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
+  $("read").innerHTML = s.labelled ? `<div class="grp">Force</div>` + row("Mark-10", fmt(s.F[k], 1, " N")) + row("Tactile, position seen", fmt(s.pF_same[k], 1, " N")) + row("Tactile, position never seen", fmt(s.pF_new[k], 1, " N")) +
+    `<div class="grp">Sink</div>` + row("D405", fmt(s.sink[k], 1, " mm")) + row("Tactile, position seen", fmt(s.pS_same[k], 1, " mm")) + row("Tactile, position never seen", fmt(s.pS_new[k], 1, " mm")) +
+    `<div class="grp">Other</div>` + row("Crosshead travel", fmt(s.travel[k], 1, " mm")) + row("Tactile sum", s.sum[k] + " counts")
+    : `<div class="grp">Other</div>` + row("Tactile sum", s.sum[k] + " counts");
+  if (s.labelled) { timeChart($("cF"), [{ y: s.F, c: "truth", w: 2 }, { y: s.pF_same, c: "same" }, { y: s.pF_new, c: "new" }], 32); timeChart($("cS"), [{ y: s.sink, c: "truth", w: 2 }, { y: s.pS_same, c: "same" }, { y: s.pS_new, c: "new" }], 16); }
+  else { timeChart($("cF"), [], 32); timeChart($("cS"), [], 16); }
+  timeChart($("cT"), [{ y: s.sum, c: "tact", w: 1.5 }], Math.ceil(Math.max(...s.sum) / 400) * 400);
+  if (s.id === MAP.session) { drawView(); drawMap($("mT"), a => a ? seq(mm(a)) : null); drawMap($("mP"), (a, b) => b ? seq(mm(b)) : null);
+    drawMap($("mE"), (a, b) => a && b ? divLUT[Math.round(Math.max(0, Math.min(1, (mm(b) - mm(a) + 4) / 8)) * 255)] : null); }
+}
+function select(i) { si = i; k = Math.min(k, S().n - 1); const s = S(); $("seek").max = s.n - 1;
+  document.querySelectorAll(".pick").forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+  $("sesTitle").textContent = `Replay: ${s.name} (pads ${s.pads.replace("+", " and ")})`;
+  $("sesNote").textContent = s.labelled ? `Force error ${s.mae.F_same.toFixed(2)} N when this position is in training and ${s.mae.F_new.toFixed(2)} N when it is not. Sink error ${s.mae.S_same.toFixed(2)} mm and ${s.mae.S_new.toFixed(2)} mm. Drag on a chart to move through the recording.` : "The force labels of this session were not in the download, so only the tactile signal is shown.";
+  const has = s.id === MAP.session; $("mapWrap").hidden = !has; $("mapEmpty").hidden = has;
+  $("mapNote").textContent = has ? `Each cell is 2 mm. Colour is how far the sponge surface dropped from its resting height. The hole in the middle is where the indenter hides the surface. Tactile-only prediction error: ${MAP.mae_near.toFixed(2)} mm within 40 mm of the indenter (${MAP.zero_near.toFixed(2)} mm if no deformation were predicted); the two cameras agree to about 0.3 mm at rest.` : "";
+  $("mapEmpty").textContent = "The depth images of this session were not in the download, so there is no deformation map for it yet. Row 4, right is the one session with complete depth images from two cameras.";
+  buildTables(); drawCurve(); render(); }
+function setPlay(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; clearInterval(timer); if (p) timer = setInterval(() => { k = (k + 1) % S().n; render(); }, 1000 / 12); }
+$("play").addEventListener("click", () => setPlay(!playing));
+$("seek").addEventListener("input", e => { k = +e.target.value; render(); });
+function retheme() { readColors(); buildLUT(); buildPicker(); select(si); }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { drawCurve(); render(); }, 120); });
+k = Math.min(S().n - 1, 1640); retheme();
+})().catch(e => { document.getElementById("clock").textContent = "Could not load the data: " + e; });
+</script>

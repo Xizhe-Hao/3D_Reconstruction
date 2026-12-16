@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot02 Tactile Replay</title>
+<style>
+:root{
+  --bg:#f4f3f0; --surface:#fcfcfb; --text:#0b0b0b; --text2:#52514e; --muted:#8a8982; --line:#e2e0d9;
+  --truth:#2a78d6; --pred:#eb6834; --v4:#1baf7a; --rgb:#1baf7a; --band:rgba(11,11,11,.055); --cursor:#0b0b0b;
+  --down:#6250d6; --up:#1baf7a; --err:#e34948; --neutral:#ecebe6;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111110; --surface:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --muted:#8a8982; --line:#33322f;
+    --truth:#3987e5; --pred:#d95926; --v4:#199e70; --rgb:#199e70; --band:rgba(240,239,236,.07); --cursor:#f0efec;
+    --down:#9085e9; --up:#199e70; --err:#e66767; --neutral:#2a2a28; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111110; --surface:#1a1a19; --text:#f0efec; --text2:#c3c2b7; --muted:#8a8982; --line:#33322f;
+  --truth:#3987e5; --pred:#d95926; --v4:#199e70; --rgb:#199e70; --band:rgba(240,239,236,.07); --cursor:#f0efec;
+  --down:#9085e9; --up:#199e70; --err:#e66767; --neutral:#2a2a28; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1500px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 2px} h2{font-size:14px;margin:0 0 8px;font-weight:600}
+.sub{color:var(--text2);margin:0 0 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px}
+.tile .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+.tile .l{color:var(--text2);font-size:12px} .tile .n{color:var(--muted);font-size:12px}
+.row{display:grid;gap:12px;margin-bottom:12px}
+.r1{grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr) minmax(0,.9fr)}
+.r2{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.5fr)}
+.r3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:1050px){.r1,.r2{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.r3{grid-template-columns:1fr}}
+@media (max-width:640px){.r1,.r2{grid-template-columns:1fr}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;position:sticky;top:0;z-index:5}
+button,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer}
+button.primary{min-width:74px;font-weight:600}
+input[type=range]{flex:1;min-width:200px;accent-color:var(--truth)}
+.mono{font-variant-numeric:tabular-nums}
+.view{width:100%;aspect-ratio:848/480;background:#000;border-radius:6px;object-fit:contain;display:block}
+canvas{display:block;width:100%}
+.read{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.read .k{color:var(--text2);font-size:12px} .read .v{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.15}
+.read .u{font-size:13px;color:var(--text2);font-weight:400;margin-left:3px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.dash{display:inline-block;width:16px;height:0;border-top:2px dashed var(--v4);margin-right:5px;vertical-align:3px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--text2);font-size:12px;margin:2px 0 6px}
+.scale{display:flex;align-items:center;gap:6px;color:var(--text2);font-size:11px;margin-top:6px}
+.scale i{flex:1;height:8px;border-radius:4px}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;z-index:9;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:13px} th,td{padding:4px 8px;text-align:right;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--text2);font-weight:500} td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.note{color:var(--text2);font-size:13px} .note li{margin-bottom:3px}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12px;color:var(--text2)}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:2px 10px;align-items:center;margin-bottom:9px}
+.mrow .nm{font-size:13px} .mrow .val{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.mrow .track{grid-column:1/-1;height:8px;border-radius:4px;background:var(--neutral)} .mrow .fill{height:8px;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Force and deformation from the tactile sensor alone: pilot02 replay</h1>
+<p class="sub">Recorded 2026-11-23: 12 presses, 357 s, 6 frames per second. Blue is ground truth (Mark-10 force gauge and D405 depth camera). Orange is predicted from the 16 tactile readings only. Every frame is predicted by a model that never saw that press (leave one press out).</p>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="bar card">
+  <button class="primary" id="play">Play</button>
+  <select id="speed" title="Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select>
+  <input type="range" id="seek" min="0" value="0" step="1">
+  <span class="mono" id="clock"></span>
+  <span class="pill" id="state"></span>
+</div>
+
+<div class="row r1">
+  <div class="card">
+    <h2>Camera view <select id="src" style="float:right;padding:2px 8px;font-size:12px">
+      <option value="A">D405 ...845 colour</option><option value="B">D405 ...754 colour</option>
+      <option value="0">RGB camera 0</option><option value="1">RGB camera 1</option><option value="2">RGB camera 2</option><option value="3">RGB camera 3</option></select></h2>
+    <img class="view" id="img" alt="Camera view"><video class="view" id="vid" muted preload="auto" style="display:none"></video>
+    <div class="note" style="margin-top:6px">For reference only. No image is used by the prediction.</div>
+  </div>
+  <div class="card">
+    <h2>Tactile sensor 4×4 (drop from unloaded, ADC counts)</h2>
+    <canvas id="pads" height="300"></canvas>
+    <div class="scale"><span>0</span><i id="padscale"></i><span>450</span></div>
+  </div>
+  <div class="card">
+    <h2>This frame</h2>
+    <div class="read">
+      <div><div class="k"><span class="dot" style="background:var(--truth)"></span>Force, measured</div><div class="v" id="fT"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--pred)"></span>Force, learned model</div><div class="v" id="fP"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--v4)"></span>Force, v4 calibration</div><div class="v" id="fV"></div></div>
+      <div><div class="k"><span class="dash"></span>Force, v4 × one scale</div><div class="v" id="fVs"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--truth)"></span>Indentation, measured</div><div class="v" id="dT"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--pred)"></span>Indentation, predicted</div><div class="v" id="dP"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--truth)"></span>Max surface drop, camera</div><div class="v" id="mT"></div></div>
+      <div><div class="k"><span class="dot" style="background:var(--pred)"></span>Max surface drop, predicted</div><div class="v" id="mP"></div></div>
+    </div>
+    <div class="note" style="margin-top:10px">Indentation: indenter travel below first contact (Mark-10). Max surface drop: the deepest surface the camera can see next to the indenter.</div>
+  </div>
+</div>
+
+<div class="row r2">
+  <div class="card"><h2>Deformation, ground truth (D405 depth)</h2><canvas id="mapT"></canvas>
+    <div class="scale"><span>6 mm up</span><i id="mapscale"></i><span>18 mm down</span></div></div>
+  <div class="card"><h2>Deformation, predicted (tactile only)</h2><canvas id="mapP"></canvas>
+    <div class="scale"><span>6 mm up</span><i id="mapscale2"></i><span>18 mm down</span></div></div>
+  <div class="card"><h2>Error |predicted − truth|</h2><canvas id="mapE"></canvas>
+    <div class="scale"><span>0</span><i id="errscale"></i><span>4 mm</span></div></div>
+  <div class="card"><h2>3D surface and force (drag to rotate): truth left, predicted right</h2><canvas id="s3d" height="360" style="cursor:grab"></canvas>
+    <div class="note">The arrow is the force on the indenter, longer means more force: Mark-10 on the left, learned model on the right. Height is exaggerated 2×. Blank areas are the indenter and what it hides.</div></div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+  <h2>Whole recording (click or drag to seek)</h2>
+  <div class="legend"><span><span class="dot" style="background:var(--truth)"></span>Ground truth</span><span><span class="dot" style="background:var(--pred)"></span>Learned model (tactile only)</span><span><span class="dot" style="background:var(--v4)"></span>v4 calibration, as is (force chart)</span><span><span class="dash"></span>v4 calibration × one fitted scale (force chart)</span><span id="rgbleg" style="display:none"><span class="dot" style="background:var(--rgb)"></span>4 RGB cameras, no depth camera (surface chart)</span><span>Grey bands: presses, numbered</span></div>
+  <canvas id="c1" height="200"></canvas><canvas id="c2" height="170"></canvas><canvas id="c3" height="170"></canvas>
+</div>
+
+<div class="row r3">
+  <div class="card"><h2>Force error by method (mean absolute error during presses, N)</h2><div id="methods"></div>
+    <div class="note" id="v4note"></div></div>
+  <div class="card"><h2>Error per press (that press was fully held out of training)</h2><div class="scroll"><table id="tbl"></table></div></div>
+</div>
+<div class="card" style="margin-bottom:12px"><h2>What to keep in mind</h2><ul class="note" id="notes"></ul></div>
+</main>
+<div id="tip"></div>
+
+<script src="data.js"></script>
+<script src="maps_true.js"></script>
+<script src="maps_pred.js"></script>
+<script>
+const D = window.DATA, N = D.n, H = D.h, W = D.w, LO = D.lo, HI = D.hi;
+const dec = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+const MT = dec(window.MAP_TRUE), MP = dec(window.MAP_PRED);
+const mval = (A, k, i) => { const q = A[k * H * W + i]; return q ? LO + (q - 1) / 254 * (HI - LO) : NaN; };
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))));
+const fmt = (v, n = 1) => v == null || !isFinite(v) ? "–" : v.toFixed(n);
+const none = new Array(N).fill(null);
+D.Fv4 = D.v4 ? D.v4.F_v4 : none; D.Fv4s = D.v4 ? D.v4.F_v4_scaled : none;
+let C = {};
+function readColors() {
+  for (const k of ["truth", "pred", "v4", "rgb", "down", "up", "err", "neutral", "text", "text2", "muted", "line", "surface", "band", "cursor"]) C[k] = css("--" + k);
+  C.downRGB = hex(C.down); C.upRGB = hex(C.up); C.errRGB = hex(C.err); C.neuRGB = hex(C.neutral); C.truthRGB = hex(C.truth);
+  C.dark = hex(C.surface)[0] < 128; C.deep = C.dark ? [255, 255, 255] : [20, 12, 60];
+  const g = (a, b, c) => `linear-gradient(90deg, rgb(${a}), rgb(${b}), rgb(${c}))`;
+  $("mapscale").style.background = $("mapscale2").style.background = g(C.upRGB, C.neuRGB, C.downRGB);
+  $("errscale").style.background = `linear-gradient(90deg, rgb(${C.neuRGB}), rgb(${C.errRGB}))`;
+  $("padscale").style.background = `linear-gradient(90deg, rgb(${C.neuRGB}), rgb(${C.truthRGB}))`;
+}
+const defColor = v => v >= 0 ? (v < 12 ? mix(C.neuRGB, C.downRGB, v / 12) : mix(C.downRGB, C.deep, (v - 12) / 14)) : mix(C.neuRGB, C.upRGB, -v / 6);
+const errColor = v => mix(C.neuRGB, C.errRGB, v / 4);
+
+let k = 0, playing = false, last = 0, acc = 0;
+const S = D.summary;
+
+// ---------- tiles, tables, notes ----------
+function staticParts() {
+  const T = [
+    ["Force error (during presses)", fmt(S.force_mae_press, 2) + " N", `Range 0–24 N. Guessing the mean gives ${fmt(S.force_baseline, 1)} N`],
+    ["Indentation error (during presses)", fmt(S.depth_mae_press, 2) + " mm", `Range 0–22.6 mm. Guessing the mean gives ${fmt(S.depth_baseline, 1)} mm`],
+    ["Deformation map error (within 30 mm of indenter)", fmt(S.map_mae_press_near, 2) + " mm", `Predicting no deformation gives ${fmt(S.map_zero_near, 1)} mm`],
+    ["Max surface drop error", fmt(S.deepest_mae, 2) + " mm", "Camera-visible surface, drop range 3–17.6 mm"]];
+  $("tiles").innerHTML = T.map(t => `<div class="card tile"><div class="l">${t[0]}</div><div class="v">${t[1]}</div><div class="n">${t[2]}</div></div>`).join("");
+  $("tbl").innerHTML = "<tr><th>Press</th><th>Peak force N</th><th>Peak indentation mm</th><th>Force error N</th><th>Indentation error mm</th><th>Map error mm (within 30 mm)</th></tr>" +
+    S.per_press.map(p => `<tr><td>${p.press}${p.press == 1 ? " (fast)" : p.press == 12 ? " (slow)" : ""}</td><td>${fmt(p.F_peak)}</td><td>${fmt(p.depth_peak)}</td><td>${fmt(p.force_MAE, 2)}</td><td>${fmt(p.depth_MAE, 2)}</td><td>${fmt(p.map_MAE_near, 2)}</td></tr>`).join("");
+  if (D.v4) {
+    const mx = Math.max(...D.v4.table.map(r => r.mae_press));
+    $("methods").innerHTML = D.v4.table.map(r => `<div class="mrow"><div class="nm">${r.name}</div><div class="val">${fmt(r.mae_press, 2)} N</div><div class="track"><div class="fill" style="width:${(r.mae_press / mx * 100).toFixed(1)}%;background:var(${r.v4 ? "--v4" : "--pred"})"></div></div></div>`).join("");
+    const lo = Math.min(...D.v4.ratio), hi = Math.max(...D.v4.ratio);
+    $("v4note").innerHTML = `Green rows use the v4 dead-weight calibration (16 per-pad curves, counts = a·F<sup>b</sup>); orange rows learn from this recording's Mark-10 force. Used as is, the v4 per-pad forces add up to only ${(lo * 100).toFixed(0)}–${(hi * 100).toFixed(0)}% of the Mark-10 force, and that share grows with load, so one scale factor cannot fix it. Every row uses the same leave-one-press-out test.`;
+  } else $("methods").parentElement.hidden = true;
+  const notes = [
+    "Validation: each of the 12 presses is held out in turn and the model is trained on the other 11. Errors are mean absolute errors.",
+    "All presses are at one location on one day. This shows the idea works at this location; it does not show it holds at another location or on another day.",
+    "Presses 2–11 step up in force, so a held-out press has neighbours on both sides (interpolation). Press 11, the largest, is extrapolation and has the largest error.",
+    "Deformation ground truth uses one D405 (...845). The other one (...754) disagrees with it by about 4° of pose; after correction they still differ by about 1 mm, so it is not fused.",
+    "The surface under the indenter and behind it is hidden from the camera; the maps are blank there.",
+    "The tactile baseline is the unloaded reading at the start of the recording; it is not re-zeroed afterwards."];
+  if (D.rgb) notes.push(`Green dots in the surface chart: reconstruction from the 4 RGB cameras with learned depth (1 frame per second), no depth camera. It follows each press but sees only about half the drop the D405 sees (${(-D.rgb.bias).toFixed(1)} mm less on average during presses), so it is not used as ground truth or for training.`);
+  $("notes").innerHTML = notes.map(n => `<li>${n}</li>`).join("");
+}
+
+// ---------- canvas helpers ----------
+function fit(cv, hCss) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = hCss || cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + "px"; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+
+// ---------- tactile pads ----------
+function drawPads() {
+  const cv = $("pads"), [g, w, h] = fit(cv, Math.min(cv.clientWidth, 320)), r = D.resp[k], s = Math.min(w, h) / 4, ox = (w - 4 * s) / 2;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (let i = 0; i < 16; i++) {
+    const x = ox + (i % 4) * s, y = Math.floor(i / 4) * s, v = r[i], t = Math.max(0, v) / 450;
+    g.fillStyle = `rgb(${mix(C.neuRGB, C.truthRGB, t)})`; g.beginPath(); g.roundRect(x + 2, y + 2, s - 4, s - 4, 5); g.fill();
+    g.fillStyle = t > 0.55 ? "#fff" : C.text; g.font = "600 15px system-ui"; g.fillText(v, x + s / 2, y + s / 2 + 4);
+    g.fillStyle = t > 0.55 ? "rgba(255,255,255,.8)" : C.text2; g.font = "10px system-ui"; g.fillText(D.pads[i], x + s / 2, y + 14);
+  }
+}
+
+// ---------- deformation maps ----------
+const off = document.createElement("canvas"); off.width = W; off.height = H; const og = off.getContext("2d"), oimg = og.createImageData(W, H);
+function drawMap(id, mode) {
+  const cv = $(id), [g, w, h] = fit(cv, cv.clientWidth * H / W), px = oimg.data;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const i = r * W + c, o = ((H - 1 - r) * W + c) * 4; let col = null;
+    const a = mval(MT, k, i), b = mval(MP, k, i);
+    if (mode === "T" && isFinite(a)) col = defColor(a);
+    else if (mode === "P" && isFinite(b)) col = defColor(b);
+    else if (mode === "E" && isFinite(a) && isFinite(b)) col = errColor(Math.abs(a - b));
+    if (col) { px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2]; px[o + 3] = 255; } else px[o + 3] = 0;
+  }
+  og.putImageData(oimg, 0, 0); g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, w, h);
+  const X = (D.cx - D.x0) / D.cell / W * w, Y = (1 - (D.cy - D.y0) / D.cell / H) * h;
+  g.strokeStyle = C.text; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X - 6, Y); g.lineTo(X + 6, Y); g.moveTo(X, Y - 6); g.lineTo(X, Y + 6); g.stroke();
+  g.fillStyle = C.text2; g.font = "11px system-ui"; g.textAlign = "left"; g.fillText("+ indenter", 6, 14);
+  g.fillStyle = C.text2; g.fillRect(w - 6 - 20 / D.cell / W * w, h - 10, 20 / D.cell / W * w, 2); g.textAlign = "right"; g.fillText("20 mm", w - 6, h - 14);
+  if (mode !== "P" && !MT.subarray(k * H * W, (k + 1) * H * W).some(v => v)) { g.textAlign = "center"; g.fillText("No usable depth image for this frame", w / 2, h / 2); }
+}
+function mapHover(id) {
+  const cv = $(id);
+  cv.addEventListener("mousemove", e => {
+    const b = cv.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / b.width * W), r = H - 1 - Math.floor((e.clientY - b.top) / b.height * H);
+    if (c < 0 || c >= W || r < 0 || r >= H) return hideTip(); const i = r * W + c, a = mval(MT, k, i), p = mval(MP, k, i);
+    showTip(e, `x ${(D.x0 + (c + .5) * D.cell).toFixed(0)} mm, y ${(D.y0 + (r + .5) * D.cell).toFixed(0)} mm<br>Truth: ${fmt(a)} mm down<br>Predicted: ${fmt(p)} mm down`);
+  }); cv.addEventListener("mouseleave", hideTip);
+}
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; const tw = tip.offsetWidth; tip.style.left = Math.min(e.clientX + 14, innerWidth - tw - 8) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+
+// ---------- 3D surfaces ----------
+let az = -0.9, el = 0.95;
+function draw3d() {
+  const cv = $("s3d"), [g, w, h] = fit(cv, 360), st = 2, ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el), zs = 2;
+  const sc = Math.min(w / 2, h * 1.25) / (Math.max(W, H) * D.cell) * 1.25;
+  [[MT, w * 0.25, D.F[k], C.truth], [MP, w * 0.75, D.pF[k], C.pred]].forEach(([A, cx, force, fcol]) => {
+    const quads = [], pt = (r, c) => {
+      const v = mval(A, k, r * W + c); if (!isFinite(v)) return null;
+      const x = (c - W / 2) * D.cell, y = (r - H / 2) * D.cell, z = -v * zs, xr = x * ca - y * sa, yr = x * sa + y * ca;
+      return [cx + xr * sc, h * 0.52 - (yr * ce + z * se) * sc, yr * se - z * ce, v];
+    };
+    for (let r = 0; r + st < H; r += st) for (let c = 0; c + st < W; c += st) {
+      const p = [pt(r, c), pt(r, c + st), pt(r + st, c + st), pt(r + st, c)]; if (p.some(q => !q)) continue;
+      quads.push([(p[0][2] + p[2][2]) / 2, p, (p[0][3] + p[1][3] + p[2][3] + p[3][3]) / 4, (p[2][3] - p[0][3])]);
+    }
+    quads.sort((a, b) => b[0] - a[0]);
+    for (const [, p, v, sl] of quads) {
+      const col = defColor(v), sh = 1 + Math.max(-.18, Math.min(.18, sl * .05));
+      g.fillStyle = g.strokeStyle = `rgb(${col.map(x => Math.max(0, Math.min(255, Math.round(x * sh))))})`;
+      g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < 4; i++) g.lineTo(p[i][0], p[i][1]); g.closePath(); g.fill(); g.lineWidth = .6; g.stroke();
+    }
+    if (!quads.length) { g.fillStyle = C.text2; g.textAlign = "center"; g.font = "12px system-ui"; g.fillText("No data for this frame", cx, h / 2); }
+    if (force != null && force > 0.3) {   // force arrow at the indenter, length proportional to force
+      const pr = z => { const x = D.cx - D.x0 - W * D.cell / 2, y = D.cy - D.y0 - H * D.cell / 2, yr = x * sa + y * ca; return [cx + (x * ca - y * sa) * sc, h * 0.52 - (yr * ce + z * se) * sc]; };
+      const tipz = Math.min(0, -(D.mxT[k] || 0) * zs) + 4, p1 = pr(tipz), p0 = pr(tipz + 10 + force * 3.2);
+      g.strokeStyle = g.fillStyle = fcol; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1] - 6); g.stroke();
+      g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p1[0] - 6, p1[1] - 10); g.lineTo(p1[0] + 6, p1[1] - 10); g.closePath(); g.fill();
+      g.fillStyle = C.text; g.font = "600 13px system-ui"; g.textAlign = "left"; g.fillText(force.toFixed(1) + " N", p0[0] + 8, p0[1] + 6);
+    }
+  });
+  g.fillStyle = C.text2; g.font = "12px system-ui"; g.textAlign = "center"; g.fillText("Ground truth (D405 + Mark-10)", w * .25, 16); g.fillText("Predicted (tactile only)", w * .75, 16);
+}
+(() => { const cv = $("s3d"); let d = null;
+  cv.addEventListener("pointerdown", e => { d = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => { if (!d) return; az += (e.clientX - d[0]) * .01; el = Math.max(.2, Math.min(1.5, el + (e.clientY - d[1]) * .008)); d = [e.clientX, e.clientY]; draw3d(); });
+  cv.addEventListener("pointerup", () => d = null); })();
+
+// ---------- timeline charts ----------
+const charts = [
+  { id: "c1", hh: 200, title: "Force (N)", ymax: 26, s: [["Fv4", "v4", "v4 calibration, as is"], ["Fv4s", "v4", "v4 × one scale", 1], ["F", "truth", "Measured"], ["pF", "pred", "Learned model"]] },
+  { id: "c2", hh: 170, title: "Indentation (mm, Mark-10 travel)", ymax: 24, s: [["depth", "truth", "Measured"], ["pDepth", "pred", "Predicted"]] },
+  { id: "c3", hh: 170, title: "Max drop of the camera-visible surface (mm)", ymax: 20, s: [["mxT", "truth", "D405"], ["mxP", "pred", "Predicted"]] }];
+const PADL = 40, PADR = 10, PADT = 20, PADB = 20;
+const bands = []; { let s = -1; for (let i = 0; i <= N; i++) { const p = i < N ? D.press[i] : 0; if (p && s < 0) s = i; if (!p && s >= 0) { bands.push([s, i - 1, D.press[s]]); s = -1; } else if (p && s >= 0 && p !== D.press[s]) { bands.push([s, i - 1, D.press[s]]); s = i; } } }
+function drawChart(ch) {
+  const cv = $(ch.id), [g, w, h] = fit(cv, ch.hh), X = i => PADL + i / (N - 1) * (w - PADL - PADR), Y = v => h - PADB - Math.max(-1, Math.min(ch.ymax, v)) / ch.ymax * (h - PADT - PADB);
+  g.font = "11px system-ui"; g.fillStyle = C.band; for (const [a, b] of bands) g.fillRect(X(a), PADT, X(b) - X(a), h - PADT - PADB);
+  if (ch.id === "c1") { g.fillStyle = C.muted; g.textAlign = "center"; for (const [a, b, p] of bands) g.fillText(p, (X(a) + X(b)) / 2, PADT + 11); }
+  g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.text2; g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = 0; v <= ch.ymax; v += 5) { g.beginPath(); g.moveTo(PADL, Y(v)); g.lineTo(w - PADR, Y(v)); g.stroke(); g.fillText(v, PADL - 6, Y(v)); }
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; for (let t = 0; t <= 350; t += 50) { const i = t * 6; if (i < N) g.fillText(t + " s", X(i), h - 5); }
+  g.textAlign = "left"; g.fillStyle = C.text; g.font = "600 12px system-ui"; g.fillText(ch.title, PADL, 12);
+  for (const [key, col, , dashed] of ch.s) { const a = D[key]; g.strokeStyle = C[col]; g.lineWidth = dashed ? 1.5 : 2; g.lineJoin = "round"; g.setLineDash(dashed ? [5, 4] : []); g.beginPath(); let pen = false;
+    for (let i = 0; i < N; i++) { if (a[i] == null) { pen = false; continue; } pen ? g.lineTo(X(i), Y(a[i])) : g.moveTo(X(i), Y(a[i])); pen = true; } g.stroke(); }
+  g.setLineDash([]);
+  if (ch.id === "c3" && D.rgb) { g.fillStyle = C.rgb; D.rgb.frame.forEach((f, j) => { const v = D.rgb.drop[j]; if (v == null) return; g.beginPath(); g.arc(X(f), Y(v), 1.8, 0, 7); g.fill(); }); }
+  g.strokeStyle = C.cursor; g.lineWidth = 1; g.beginPath(); g.moveTo(X(k), PADT); g.lineTo(X(k), h - PADB); g.stroke();
+  for (const [key, col, , dashed] of ch.s) { const v = D[key][k]; if (v == null || dashed) continue; g.fillStyle = C[col]; g.strokeStyle = C.surface; g.lineWidth = 2; g.beginPath(); g.arc(X(k), Y(v), 4.5, 0, 7); g.fill(); g.stroke(); }
+}
+charts.forEach(ch => { const cv = $(ch.id); let drag = false;
+  const idx = e => { const b = cv.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.round((e.clientX - b.left - PADL) / (b.width - PADL - PADR) * (N - 1)))); };
+  cv.style.cursor = "crosshair";
+  cv.addEventListener("pointerdown", e => { drag = true; cv.setPointerCapture(e.pointerId); go(idx(e)); });
+  cv.addEventListener("pointerup", () => drag = false);
+  cv.addEventListener("pointermove", e => { const i = idx(e); if (drag) go(i);
+    showTip(e, `${D.t[i].toFixed(1)} s, ${D.press[i] ? "press " + D.press[i] : "unloaded"}<br>` + ch.s.map(([key, col, name, dashed]) => `<span class="${dashed ? "dash" : "dot"}" ${dashed ? "" : `style="background:${C[col]}"`}></span>${name} ${fmt(D[key][i], 2)}`).join("<br>")); });
+  cv.addEventListener("mouseleave", hideTip); });
+
+// ---------- camera view ----------
+const pad9 = n => String(n).padStart(9, "0"), VID = ["camera_0_26182177", "camera_1_26182178", "camera_2_26224284", "camera_3_26224290"];
+function drawView() {
+  const s = $("src").value, img = $("img"), vid = $("vid");
+  if (s === "A" || s === "B") { vid.style.display = "none"; img.style.display = "block";
+    img.src = s === "A" ? `../share/d405_427622272845/color/${pad9(D.fileA[k])}.jpg` : `../share/d405_262122272754/color/${pad9(D.fileB[k])}.jpg`;
+  } else { img.style.display = "none"; vid.style.display = "block"; const u = `../share/video/${VID[+s]}_6fps.mp4`;
+    if (!vid.src.endsWith(u.slice(3))) vid.src = u; if (!vid.seeking) vid.currentTime = (k + .5) / D.fps; }
+}
+$("src").addEventListener("change", drawView);
+
+// ---------- main update ----------
+const PH = { free: "unloaded", loading: "loading", hold: "hold", unloading: "unloading" };
+function render() {
+  $("seek").value = k; $("clock").textContent = `${D.t[k].toFixed(1)} s · frame ${k}`;
+  $("state").textContent = D.press[k] ? `press ${D.press[k]} · ${PH[D.phase[k]] || D.phase[k]}` : "unloaded";
+  const set = (id, v, u) => $(id).innerHTML = fmt(v) + `<span class="u">${u}</span>`;
+  set("fT", D.F[k], "N"); set("fP", D.pF[k], "N"); set("fV", D.Fv4[k], "N"); set("fVs", D.Fv4s[k], "N");
+  set("dT", D.depth[k], "mm"); set("dP", D.pDepth[k], "mm"); set("mT", D.mxT[k], "mm"); set("mP", D.mxP[k], "mm");
+  drawPads(); drawMap("mapT", "T"); drawMap("mapP", "P"); drawMap("mapE", "E"); draw3d(); charts.forEach(drawChart); drawView();
+}
+function go(i) { k = Math.max(0, Math.min(N - 1, i)); render(); }
+function tick(ts) { if (playing) { acc += (ts - last) / 1000 * D.fps * +$("speed").value; last = ts; const st = Math.floor(acc); if (st) { acc -= st; go(k + st >= N ? 0 : k + st); } requestAnimationFrame(tick); } }
+function toggle() { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; if (playing) { last = performance.now(); acc = 0; requestAnimationFrame(tick); } }
+$("play").addEventListener("click", toggle); $("seek").max = N - 1; $("seek").addEventListener("input", e => go(+e.target.value));
+addEventListener("keydown", e => { if (e.target.tagName === "SELECT") return; if (e.code === "Space") { e.preventDefault(); toggle(); } if (e.code === "ArrowRight") go(k + (e.shiftKey ? 30 : 1)); if (e.code === "ArrowLeft") go(k - (e.shiftKey ? 30 : 1)); });
+addEventListener("resize", render); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); render(); });
+["mapT", "mapP", "mapE"].forEach(mapHover);
+if (D.rgb) $("rgbleg").style.display = "";
+readColors(); staticParts(); go(bands.length > 6 ? bands[6][0] + 40 : 0);
+</script>
+</body>
+</html>
