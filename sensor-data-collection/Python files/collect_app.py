@@ -32,7 +32,9 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 SESSION_NAME = re.compile(r"^capture_[A-Za-z0-9_\-]+$")
-PITCH = 21.5                                  # pad pitch of the 4x4 film, mm (pads 8x8 mm)
+CAMERA_LOSS_PCT = 5.0                         # a camera is flagged only above this share of lost frames
+SINK_RESIDUAL_MM = 1.0                       # flag the depth check only above this; soft sponges rebound slowly (0.5-0.9 mm)
+PITCH = 21.5                                 # pad pitch of the 4x4 film, mm (pads 8x8 mm)
 INDENTERS = {                                 # contact faces, mm; `printed` False = not made yet
     # A = flat faces of 350 mm2, B = flat circles from small to large, C = hemisphere, D = twin circles
     "A1": {"label": "Rectangle 35 x 10", "shape": "rect", "w": 35.0, "h": 10.0, "area": 350, "printed": True},
@@ -331,10 +333,12 @@ class App:
                 saved = summary.get("matched_frame_sets")
                 info["cameras"][serial] = {"saved": saved, "restarts": summary.get("restarts", 0),
                                            "dt_ms": summary.get("dt_ms_median")}
-                if saved != frames:
-                    info["problems"].append(f"Camera {serial[-4:]} saved only {saved} of {frames} frames")
-                if summary.get("restarts"):
-                    info["problems"].append(f"Camera {serial[-4:]} restarted {summary['restarts']}x during the recording")
+                lost = 100.0 * (frames - (saved or 0)) / frames if frames else 0.0
+                info["cameras"][serial]["lost_pct"] = round(lost, 1)
+                if lost > CAMERA_LOSS_PCT:        # the two hub cameras restart often; small gaps are expected
+                    restarts = f", restarted {summary['restarts']}x" if summary.get("restarts") else ""
+                    info["problems"].append(f"Camera {serial[-4:]} lost {lost:.1f}% of the frames "
+                                            f"(saved {saved} of {frames}{restarts})")
             if stats.get("bad_frames"):
                 info["problems"].append(f"{stats['bad_frames']} bad tactile frames")
             for line in data.get("suspected_dead_lines") or []:
@@ -355,7 +359,7 @@ class App:
                        "flags": []}
             if lost:
                 summary["flags"].append(f"Tactile signal lost in {len(lost)} hold(s): check the wires")
-            if (summary["sink_rms_mm"] or 0) > 0.5:
+            if (summary["sink_rms_mm"] or 0) > SINK_RESIDUAL_MM:
                 summary["flags"].append(f"Sink residual {summary['sink_rms_mm']:.2f} mm is high")
             if summary["tactile_load_r"] is not None and summary["tactile_load_r"] < 0.6:
                 summary["flags"].append(f"Tactile signal follows the load weakly (r = {summary['tactile_load_r']:.2f})")

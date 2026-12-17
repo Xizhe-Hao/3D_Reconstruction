@@ -356,7 +356,8 @@ function hero(row) {
           <div class="dlabel" style="margin-top:14px"><span>LAST 10 SECONDS</span></div><canvas id="recTrace" width="640" height="150"></canvas><div id="recInfo" class="dhint" style="margin-top:8px"></div></div></div><pre>${esc(c.log.join("\n"))}</pre>`;
   } else {
     const cams = Object.values(s.cameras || {}), full = cams.filter(k => k.saved === s.frames).length;
-    const rec = `<span class="muted small">Recorded ${clock(s.duration_s)}, ${s.frames} frames, ${full}/${cams.length} cameras complete</span>`;
+    const worst = Math.max(0, ...cams.map(k => k.lost_pct || 0));
+    const rec = `<span class="muted small">Recorded ${clock(s.duration_s)}, ${s.frames} frames, ${full}/${cams.length} cameras complete${worst > 0 ? `, largest camera loss ${worst.toFixed(1)}%` : ""}</span>`;
     const again = `<button class="ghost" ${c.running ? "disabled" : ""} onclick="startCapture(${row.id},1)">Record again</button>`;
     const prob = (s.problems || []).map(p => `<div class="warnline">⚠ ${esc(p)}</div>`).join("");
     if (st === "recorded") body = `<div class="callout">Export the run from IntelliMESUR as CSV and upload it here. Alignment starts by itself.</div>
