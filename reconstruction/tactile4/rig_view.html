@@ -1,0 +1,48 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>四路 D405 · 触觉形变回放</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1219;--panel:#161b24;--line:#2c3542;--mut:#9eacbe;--blue:#78bcff;--gold:#ffbd64;--mint:#62deca}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e6edf6;font:13px/1.55 -apple-system,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.foot,.tools,.sec{display:flex;align-items:center;gap:10px}header{height:58px;background:var(--panel);border-bottom:1px solid var(--line);padding:0 18px;gap:16px}h1{font-size:17px;margin:0;font-weight:620}header label{color:var(--mut)}.push{margin-left:auto}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+button,select{font:inherit;color:#e7eef8;background:#202a38;border:1px solid #364356;border-radius:5px;padding:4px 9px;cursor:pointer}button:hover,select:hover,button.active{border-color:var(--blue);color:var(--blue)}button:disabled{opacity:.4;cursor:default}
+button#play{background:#2873ce;color:white;border-color:#4389df;min-width:75px}input{vertical-align:middle;margin:0;accent-color:#579cff}input[type=range]{min-width:35px;cursor:pointer}
+main{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 325px;height:calc(100dvh - 58px);min-height:705px}.left{display:flex;flex-direction:column;min-width:0;min-height:0}
+#scene{position:relative;flex:1;overflow:hidden;min-height:300px;background:radial-gradient(ellipse at 50% 46%,#1b2b40,#0d121b 78%)}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}.over{z-index:1;position:absolute;top:13px;left:16px;right:16px;pointer-events:none;display:flex;align-items:start;gap:14px}.over button{pointer-events:auto}
+h2{font-size:14px;font-weight:580;margin:0}.small,.note{font-size:12px;color:var(--mut)}.note{margin:6px 0 0}.key{z-index:1;position:absolute;bottom:9px;left:16px;right:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;pointer-events:none;font-size:12px}
+.gold{color:var(--gold)}.blue{color:var(--blue)}.mint{color:var(--mint)}#scale{display:inline-block;width:73px;height:6px;background:linear-gradient(to right,#4c9ef5,#41dfd0,#ffdb70,#fc725b);border-radius:2px;vertical-align:middle}
+#cams{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.strip{padding:8px 13px 11px;background:#111720;border-top:1px solid var(--line)}.sec{margin:0 0 7px;gap:8px}.sec select{font-size:12px;padding:2px 6px}
+figure{min-width:0;position:relative;aspect-ratio:16/9;background:#0a0e15;margin:0;overflow:hidden;border:1px solid #303b48;border-radius:5px;cursor:zoom-in}figure :is(img,video){position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}figure [hidden]{display:none}figure span{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:12px}figcaption{position:absolute;left:5px;bottom:4px;font-size:11px;background:#080c12db;color:#ecf4ff;padding:2px 6px;border-radius:3px}
+figure.large{position:fixed;z-index:5;inset:0;margin:auto;width:min(90vw,140vh);box-shadow:0 0 0 100vw #020508db;cursor:zoom-out}
+#transport{padding:8px 15px 12px;border-top:1px solid var(--line);background:var(--panel)}#plot{display:block;width:100%;height:69px;cursor:crosshair;margin:3px 0}#slider{width:100%;display:block;margin:0 0 9px}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}section{padding:13px 16px;border-bottom:1px solid var(--line)}.cols{display:grid;grid-template-columns:1.2fr 1fr 1fr;align-items:center;gap:7px 5px;text-align:right;margin-top:7px}.cols>*:nth-child(3n+1){text-align:left;color:var(--mut)}.cols strong{font-size:19px;font-weight:550}.tools{margin-top:8px;gap:12px;flex-wrap:wrap}.tools label{display:flex;align-items:center;gap:5px}.tools input[type=range]{width:83px}
+#pads{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#pads span{display:grid;place-items:center;height:32px;font:12px ui-monospace,monospace;border-radius:3px}
+#keys{display:flex;flex-wrap:wrap;gap:4px;margin-top:9px}#keys button{font-size:12px;padding:2px 6px}.foot{flex-wrap:wrap;gap:7px}#summary{line-height:1.8}#error{color:#ffad92}
+@media(max-width:1040px){main{grid-template-columns:minmax(0,1fr) 295px}.ext{display:none}header{gap:9px}#cams{grid-template-columns:repeat(2,1fr)}figure{max-height:14vh}figure.large{max-height:none}.key{gap:6px}main{min-height:825px}}
+@media(max-width:790px){main{display:flex;flex-direction:column;height:auto}header{height:auto;flex-wrap:wrap;padding:10px 13px}h1{font-size:15px}header label{display:none}#scene{height:50vh;flex:none;min-height:330px}#cams figure{max-height:none}#transport{padding:9px}.over{left:10px;right:10px}.sec,.row{flex-wrap:wrap}.small{font-size:11px}.key{left:10px;right:10px;bottom:5px}.foot{gap:5px}.foot button{padding:4px 6px}.strip{padding:6px}.foot .push{margin-left:0}aside{overflow:visible}}
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/build/three.module.js","three/addons/":"../vendor/examples/jsm/"}}</script>
+</head><body>
+<header><h1>海绵压痕 · 四视角重建</h1><label for="run">留出采集</label><select id="run" aria-label="留出采集"></select><span id="status" class="small"></span><span class="mint" id="total"></span>
+<a class="push" href="../index.html?f=1060">旧版实拍</a><a href="../compare3d.html?f=1060">旧版预测</a></header>
+<main><div class="left">
+<div id="scene"><div class="over"><div><h2 id="frame">载入数据…</h2><div class="small" id="match"></div><div id="error"></div></div><button class="push" id="top">俯视</button><button id="home">复位</button></div>
+<div class="key"><span class="gold">● 控制点</span><span class="mint">◎ 预测中心</span><span>◌ 计划位置</span><span class="blue">◩ 实测面</span><span class="push"><span id="lo">0</span> <i id="scale"></i> <span id="hi">14 mm</span></span></div></div>
+<div class="strip"><div class="sec"><h2>同步影像</h2><span class="small" id="available"></span><select class="push" id="mode" aria-label="相机影像"><option value="auto">实拍优先</option><option value="color">仅 RGB</option><option value="depth">仅深度</option></select></div><div id="cams"></div></div>
+<div id="transport"><div class="row small"><b class="blue">━ 预测力</b><b class="gold">━ 实测力</b><span>单位 N</span><span class="mint">▏深度关键帧</span><span class="push" id="timer"></span></div>
+<canvas id="plot"></canvas><input type="range" id="slider" aria-label="回放进度" min="0" value="0">
+<div class="foot"><button id="play">▶ 播放</button><button id="prev" aria-label="上一帧">◀</button><button id="next" aria-label="下一帧">▶</button><select id="speed" aria-label="倍速"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option><option value="6">6×</option></select><select id="range" aria-label="回放区间"><option value="all">全程信号</option><option value="clip">实拍片段</option><option value="keys">深度关键帧</option></select><span class="small push ext">空格播放 · ← → 逐帧 · 点击影像放大</span></div></div>
+</div>
+<aside><section id="download" hidden><div class="row"><h2>原始数据</h2><span id="stamp" class="small push"></span></div><div id="amount" class="blue"></div><div class="note" id="verified"></div></section><section><div class="row"><h2>当前接触</h2><span class="push small" id="contact"></span></div><div class="cols" id="values"></div>
+<p class="note">XY 为相对薄膜中心的毫米坐标。参考位置来自采集计划，双头只给出合中心。压入量参考来自试验机行程。</p></section>
+<section><h2>三维对照</h2><div class="tools">
+<label><input id="pred" type="checkbox" checked>预测网格</label><label><input id="shownodes" type="checkbox" checked>64 个控制点</label></div>
+<div class="tools"><label><input id="gt" type="checkbox" checked>实测面</label><label>不透明度<input id="alpha" type="range" min="10" max="95" value="53"></label></div>
+<div class="tools"><select id="color" aria-label="网格着色"><option value="disp">下沉量</option><option value="err">预测 − 实测</option></select><label>Z<input id="z" type="range" min="1" max="4" step=".5" value="2"><span id="factor">2×</span></label></div>
+<div class="note" id="peak"></div></section>
+<section><div class="sec"><h2>触觉响应</h2><span class="push small">4 × 4 · 基线 − ADC</span></div><div id="pads"></div></section>
+<section><h2>四路深度关键帧</h2><div id="keys"></div><div class="note">只显示同帧影像。深度以伪彩色显示，实测面剔除压头遮挡及不足两路支持的区域。</div></section>
+<section><h2>留出位置评估</h2><div id="summary" class="note"></div></section>
+</aside></main>
+<script type="module" src="rig.js"></script></body></html>
