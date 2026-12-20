@@ -1,0 +1,130 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从触觉贴片到可交互的物理数字孪生 · 实施方案</title>
+<style>
+:root{--ink:#132936;--green:#007d72;--mut:#496575;--rule:#d0dee2;--pale:#edf6f4}*{box-sizing:border-box}html{scroll-behavior:smooth}body{color:var(--ink);margin:0;background:#f3f6f7;font:16px/1.78 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}header{background:#102735;color:#f6fcfc;padding:42px max(5vw,calc((100vw - 1110px)/2)) 36px}header div{color:#76dfce;font-size:13px;letter-spacing:2px}header p{max-width:820px;color:#c7d9df}h1{font-size:clamp(26px,3vw,40px);line-height:1.28;letter-spacing:-.5px;margin:12px 0}h2{font-size:25px;margin:0 0 17px;line-height:1.4}h2 span{font-size:16px;color:var(--green);margin-right:12px}h3{font-size:18px;margin:20px 0 6px}p{margin:8px 0 13px}li{margin:5px 0}ol,ul{padding-left:23px}a{color:var(--green);text-decoration:underline;text-underline-offset:3px}header a{color:#91eadb}main{display:grid;grid-template-columns:170px minmax(0,1fr);gap:24px;max-width:1140px;margin:28px auto;padding:0 15px}nav{position:sticky;top:26px;align-self:start;display:grid;gap:4px}nav a{text-decoration:none;font-size:14px;color:var(--mut);padding:6px 4px}nav a:hover{color:var(--green)}section{margin-bottom:20px;background:white;padding:30px 36px;border-radius:9px;border:1px solid var(--rule);scroll-margin:20px}table{width:100%;border-collapse:collapse;text-align:left;line-height:1.6;font-size:14px}td,th{padding:10px;vertical-align:top;border-bottom:1px solid var(--rule)}th{background:var(--pale);color:#115c57}td:first-child{font-weight:600;min-width:85px}small,.note{font-size:13px;color:var(--mut)}strong,b{font-weight:650}.call{margin:16px 0;background:var(--pale);border-left:3px solid var(--green);padding:12px 16px}.math{font:italic 18px/1.7 Georgia,serif;text-align:center;padding:10px;margin:12px 0;background:#f3f7fa;overflow-wrap:anywhere}code{font:14px ui-monospace,monospace;color:#274357;overflow-wrap:anywhere}.flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:15px 0}.flow span{padding:6px 10px;background:#e5f1f5;border-radius:4px;font-size:14px}.flow b{color:var(--green)}.calc{border:1px solid var(--rule);border-radius:7px;padding:14px 16px;margin:16px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.calc label{font-size:13px}.calc input{width:100%;display:block;border:1px solid #bcced3;border-radius:4px;padding:6px;font:inherit}.calc output{grid-column:1/-1;color:var(--green);font-weight:600}article{min-width:0}
+@media(max-width:820px){main{display:block;margin:16px auto;padding:0 10px}nav{position:static;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}section{padding:20px 14px}table{font-size:13px}td,th{padding:6px}td:first-child{min-width:56px}h2{font-size:21px}.calc{grid-template-columns:1fr}}
+@media print{header{background:white;color:var(--ink);padding:0 0 10px}header p,header div{color:var(--mut)}nav,header a,.calc{display:none}main{display:block;margin:0;padding:0}section{border:0;border-radius:0;break-before:page;margin:0;padding:0}section:first-child{break-before:auto}body{background:white;font-size:13px}h2{font-size:21px}h3{font-size:16px}td,th{font-size:12px;padding:6px}tr,.call,.math{break-inside:avoid}}
+</style></head><body>
+<header><div>TACTILE LAB　/　2026.12.20　/　方案 01</div>
+<h1>从触觉贴片到可交互的物理数字孪生</h1>
+<p>用手机获取物体外观和几何，用薄膜传感器估计局部接触，再由体积仿真推演物体响应。目标是在未见位置、未见物体上都能区分观测、预测与不确定性。</p>
+<a href="http://127.0.0.1:8765/twin/">交互原型 ↗</a>　<a href="http://127.0.0.1:8765/campaign/">四路实测回放 ↗</a>
+</header><main><nav><a href="#scope">01　目标与现状</a><a href="#assets">02　扫描与贴合</a><a href="#model">03　触觉与控制点</a><a href="#physics">04　载荷与仿真</a><a href="#material">05　材质辨识</a><a href="#web">06　Web 工作台</a><a href="#validation">07　实验与交付</a><a href="#eta">08　全量训练排期</a></nav><article>
+<section id="scope"><h2><span>01</span>首个可以验证的演示</h2>
+<p>用手机扫描一块有纹理的厚海绵，底面放在刚性台面上。在真实物体上贴好传感器，用手机补拍一张带四角定位标记的照片。在网页中确认贴片位置和第一个触点的方向。按中心、两触点之间、边缘，短按、保压再释放。观察力、接触点、局部凹陷和整个物体的回弹。</p>
+<div class="flow"><span>16 路触觉时序</span><b>→</b><span>局部位置、力、位移</span><b>→</b><span>表面接触载荷</span><b>→</b><span>MPM 体积状态</span><b>→</b><span>高斯渲染</span></div>
+<div class="call"><b>第一个版本的边界</b>　物体静止、尺度已知、支撑已知，贴片平整或轻微弯曲，单点、近法向、低速按压。先在两种海绵上验证，再换厚度、曲率与材料。硬壳、空心体、自由移动物体、剪切与多指接触需单独验证。</div>
+<table><tr><th>能力</th><th>已经有的数据或实现</th><th>仍需实现或验证</th></tr>
+<tr><td>局部估计</td><td>16 路触觉、力标签、64 控制点和 45 × 45 下沉图</td><td>实时设备输入、未见位置、多接触、换贴与温漂</td></tr>
+<tr><td>视觉监督</td><td>62 组关键帧与 5 组四视角片段，实际观测有缺帧和遮挡</td><td>全帧融合、动态对齐、掩码质量和遮挡处的独立参考</td></tr>
+<tr><td>物体交互</td><td>交互原型可移动平面贴片，回放真实预测</td><td>从手机构建物体，曲面贴合，体积模拟和动态高斯渲染</td></tr>
+<tr><td>材质</td><td>两块海绵和一张轮换使用的薄膜</td><td>换样本、换批次，独立力学参考，未知识别与参数区间</td></tr></table>
+<p class="note">本方案的数字门槛均为建议验收目标，实测基线另列。新建的网页使用示意几何和预计算结果。移动贴片是坐标演示，不能证明换位置后的预测准确性。</p></section>
+<section id="assets"><h2><span>02</span>一段手机视频如何变成可贴合、可仿真的物体</h2>
+<h3>采集与重建</h3>
+<ol><li>建议先拍 30–60 秒静态物体环绕视频，覆盖侧面、顶部和支撑关系。放置已知尺寸标记，保留镜头参数。高反光、纯色、运动模糊和底部不可见需提示补拍。</li>
+<li>抽取清晰且视差充分的关键帧，分割物体、台面与背景。求解相机位姿和公制尺度，留出部分视角检验。已知长度确认后才启用牛顿和毫米单位。</li>
+<li>由同一坐标系生成三份资产。3DGS 保存外观，配准三角网格或 SDF 用于选点、法向和碰撞，物理域保存材料点、体积、质量、支撑与边界条件。可评估 <a href="https://docs.gsplat.studio/main/">gsplat</a> 作为高斯训练及渲染后端。</li>
+<li>检查封闭性、局部孔洞、漂浮点和法向方向。内部填充采用明确的“实心均质”假设，空心或多层物体需要用户提供壁厚、分区或额外观测。背景高斯始终固定。</li></ol>
+<h3>贴片坐标与真实安装</h3>
+<p>使用物体静止姿态作为参考。薄膜坐标原点设在阵列中心，列方向为 +X，行方向为 +Y。当前阵列节距 21.5 mm，单触点 8 mm 见方，中心跨度 64.5 mm。88 mm 是当前重建窗口宽度，物理边框和走线出口必须另量。</p>
+<p>用户点击曲面确定中心，拖动旋转柄确定第一行方向。先在局部切平面初始化，再将触点、控制点和边界采样点投到网格，用保距优化控制拉伸。逐点保存三角面 ID、重心坐标、局部法向和静止姿态。按压时随物体变形更新锚点，不逐帧重新找最近点。</p>
+<p>实体安装后追加一张包含四角非对称标记的照片，利用相机位姿及几何交点修正布局。对无纹理或对称物体，在物体和贴片上同时保留定位标记。无法自动定位时手动指定至少三个不共线对应点，并用第四点验收。首次演示可用可重复定位夹具。</p>
+<div class="call"><b>启动门槛</b>　建议留出标尺误差 ≤ 2%，独立检查点位置误差 ≤ 3 mm，贴片局部长度畸变 ≤ 5%。越界、翻面、跨洞或显著翘边时禁用物理模式。已知传感器节距用于检查尺度，不能让用户随意缩放实物阵列。</div>
+<p class="note">无相机在线跟踪时，贴片滑移与物体整体移动无法通过 16 路法向读数可靠恢复。固定物体或用手机跟踪物体刚体位姿。</p></section>
+<section id="model"><h2><span>03</span>从 16 路时序到局部接触场</h2>
+<h3>训练数据</h3>
+<p>每次安装先记录空载基线、噪声、饱和和失效通道。保留实际时间间隔、原始 ADC、短期趋势和有效性掩码。按相机时间、触觉帧号与 Mark-10 锚点对齐，不跨丢帧段拼历史。区分加载、保压、卸载、空载，按序列和阶段平衡采样，防止长保压帧主导训练。</p>
+<p>四路深度先校正、反投影、变换到薄膜坐标，再相对空载面计算下沉。已有 RGB 参考图只用于初始配准。使用多视角一致性、深度噪声、时间偏差和压头遮挡生成有效掩码。保存每个单元的支持视角与置信度。遮挡区域可用压头几何与接触后的行程提供单独的弱约束，不把它标成深度实测。<code>sink_mm</code> 表示周围可见表面下沉，<code>travel_mm</code> 表示试验机行程。</p>
+<h3>候选网络</h3>
+<ol><li><b>共享时序编码器。</b> 比较当前六个统计量、因果 TCN、GRU。比较 0.5、2、4 秒窗口。将触点坐标、通道校准和缺失掩码送入共享的局部网络。实时只使用当前及过去的读数。</li>
+<li><b>接触分支。</b> 预测接触概率、总法向力、归一化接触分布及置信度。使用带相对坐标的查询点，在触点之间也可输出连续位置。先估计合中心，再比较双峰接触分支。无载时门控力并隐藏位置，避免在低信号下显示跳动的中心。</li>
+<li><b>位移分支。</b> 接收局部触觉、相对位置、预测力、接触分布和可选物体条件，预测 K 个控制点的法向位移和不确定度。分开报告仅触觉、附加扫描几何、再附加材料标定这三档效果。切向位移暂由仿真预测。</li>
+<li><b>监督与优化。</b> 先训练力和位置，再训练形变，最后低学习率联合微调。力用稳健回归，位置仅对加载帧监督，表面和控制点使用带有效掩码的稳健损失。再逐项测试接触几何、时间平滑、释放回弹与模拟残差。所有损失按单位归一化。</li></ol>
+<p>全局力与计划中心无法唯一确定密集压力场。第一版标为“估计载荷分布”。用已知压头形状、双头间距和压力分布参考样本验证。真实压头编号、参考位置、真实力或相机深度不得进入部署模型的触觉输入。</p>
+<div class="call"><b>控制点如何选</b>　固定编码器和训练预算，比较 4×4、6×6、8×8、12×12、16×16 均匀点与 32、64、128 自适应点，另设无控制点的稠密解码对照。自适应选点只用训练集。先按跨位置和压头验证集的凹陷区误差筛选，再看峰值、边界、时序抖动、延迟。建议在最佳值 5% 范围内选满足延迟预算的最小 K，最终冻结后才评估盲测。</div></section>
+<section id="physics"><h2><span>04</span>控制点、接触力与致密高斯如何耦合</h2>
+<p>要分别选择控制点数量、MPM 物质点分辨率和外观高斯数量。控制点决定传感器可表达的位移细节，物质点决定模拟分辨率与稳定性，高斯数量决定渲染成本和外观。三者不按固定比例绑定。</p>
+<h3>一次按压只驱动一次</h3>
+<p>平坦贴片上令 F 为预测总法向力，w 为非负归一化权重，A 为面元有效面积。计算每个面元的压力和作用力。</p>
+<div class="math">∑ wᵢ = 1　　pᵢ = F wᵢ / Aᵢ　　fᵢ = −pᵢ Aᵢ nᵢ</div>
+<p>n 为物体外法向。统一使用米、秒、千克和牛顿。通过面元的重心权重把力分配到物质点或背景网格，检查总力与力矩。曲面法向变化时，先定义传感器力标量的测量轴，再按投影归一化，分别展示法向载荷之和与向量合力。检测到法向跨度过大或投影退化时拒绝外推。</p>
+<table><tr><th>对照模式</th><th>驱动规则</th><th>用来判断什么</th></tr>
+<tr><td>位移驱动</td><td>控制点作为软边界，比较反力与实测力</td><td>局部形状能否稳定跟踪</td></tr>
+<tr><td>力驱动</td><td>只施加接触载荷，位移由材料和支撑决定</td><td>换材料或换厚度时能否预测形变</td></tr>
+<tr><td>融合模式</td><td>力驱动为主，用高置信度位移作观测残差，限制校正幅度和能量</td><td>能否降低局部误差且维持全局一致性</td></tr></table>
+<p>不对同一自由度同时强制完整位移和完整外力。力与位移来自同一个触觉输入，有相关误差。用验证集估计联合误差或降低校正权重，防止重复计入信息。辨识材料时用不加位移校正的前向仿真做独立验证。</p>
+<h3>物理域与显示域</h3>
+<p>参考 <a href="https://xpandora.github.io/PhysGaussian/">PhysGaussian</a> 的材料点法、内部填充与高斯运动学。首版用有体积权重的独立物质点覆盖内部，外观高斯绑定到局部物质点邻域。保留直接使用高斯作为模拟点的对照方案。先固定海绵底面，加入接触面、摩擦与重力静平衡。对实际支撑做滑移、固定和软支撑对照。</p>
+<div class="math">μ′ = φ(μ)　　　 Σ′ = J Σ Jᵀ</div>
+<p>φ 是形变映射，J 是局部形变梯度。更新中心、协方差和视角相关外观方向。检查体积翻转、协方差正定性、边界断裂、穿透、能量漂移和卸载回弹。按材料波速与网格尺寸选择物理子步，输入做有界插值，丢包不得持续积累载荷。</p>
+<p class="note">先在 GPU 原生进程跑通物理和渲染，浏览器用视频流看高质量结果。若远程延迟过高，改为本地加载静态高斯并只传稀疏形变状态，另测浏览器变形与排序。物理核心和传输方式分开验收。</p></section>
+<section id="material"><h2><span>05</span>把“识别材质”拆成可检验的三个任务</h2>
+<p>同一个传感器读数可能同时对应软材料的深按和硬材料的浅按。厚度、支撑、压头形状、胶层预紧和接触面积同样影响读数。仅用触觉网络同时预测力和位移，再用二者拟合刚度，会把原模型的偏差带回参数估计。需要独立标定和未参与拟合的真实按压。</p>
+<table><tr><th>任务</th><th>最少附加条件</th><th>输出与验收</th></tr>
+<tr><td>材料分类</td><td>多块独立样品、不同批次和多次重贴。按物体划分训练与测试，另留完全未知类别</td><td>材料族概率、未知拒识。报告宏平均 F1、按物体混淆矩阵和置信校准</td></tr>
+<tr><td>等效响应</td><td>已知厚度、支撑、压头面积及压入深度。手机跟踪带标记压头或采用限位夹具，开发期用 Mark-10 复核</td><td>加载刚度 N/mm、卸载迟滞环面积、保压力衰减和恢复时间。给出重复实验区间</td></tr>
+<tr><td>MPM 参数</td><td>选定本构形式，测质量与体积，使用位移控制实验联合拟合反力及可见形变，保留独立测试速度和位置</td><td>参数后验、相关性与可信区间。首要验收是前向仿真对未见按压的力和形变误差</td></tr></table>
+<h3>建议的识别实验</h3>
+<ol><li>先给两块海绵分别标定。在独立样品上记录压头直径、试样厚度、支撑、温度和装贴方式。标定量程后选 3 个安全压入深度、2 个速度、中心与偏心两处，每个条件至少重复 3 次。每次含空载、加载、保压、卸载和恢复。开发时用同步视频与测力计，部署再消融额外传感器。</li>
+<li>以可压缩弹性模型为基线，比较可压缩超弹性及加入黏弹性松弛项的版本。根据保压段是否能预测 10 秒内的力变化决定是否需要更复杂模型。大压缩显著非线性时增加泡棉压密模型。</li>
+<li>先拟合少量可辨识量，例如等效模量和一个松弛时间。密度由称重和体积给出，泊松比需要侧向形变证据，摩擦需要切向或滑动实验。用灵敏度、重复采样和多初值拟合检查参数是否相互补偿。</li>
+<li>把离线识别结果作为教师，训练多个标准探测动作到参数分布的网络。分别比较纯触觉、触觉加几何、触觉加已知位移三种输入。只有在新物体和新批次上通过盲测才开放“仅触觉自动识别”。不确定时退回材料预设。</li></ol>
+<p class="note">建议下一轮先做 4 类材料 × 每类至少 3 件独立样品的可行性试验，再根据方差扩充。三个样品只能用于估计早期差异，不能支撑任意材料泛化的结论。<a href="https://jianghanxiao.github.io/phystwin-web/">PhysTwin</a> 可参考其几何、外观、物理和逆向拟合的分工。</p>
+</section>
+<section id="web"><h2><span>06</span>Web 工作台与现场演示</h2>
+<p><b>首屏问题</b>　按在什么地方、按了多重、物体如何变形、哪部分有真实依据？主视口优先显示物体，右侧只放当前输入与结果，下方放时序。工程细节放在可收起抽屉中。</p>
+<table><tr><th>页面</th><th>主操作</th><th>证据与异常处理</th></tr>
+<tr><td>扫描与定标</td><td>拖入手机视频，选物体、背景和支撑，输入已知长度，查看相机轨迹和缺失视角</td><td>显示尺度误差、网格孔洞、内填充剖面。尺度未知时隐藏力学参数</td></tr>
+<tr><td>贴合传感器</td><td>拖放贴片、旋转第一行、显示真实间距、四角吸附，保存安装版本，空载归零</td><td>比较实物照片与虚拟轮廓，检查方向、拉伸、接触和通道顺序</td></tr>
+<tr><td>实时按压</td><td>选择设备或回放。点位环、法向箭头、牛顿值、热图、局部控制点、物体表面联动</td><td>传感器采样率、帧龄、模型与仿真延迟、未知状态。失联后停止施力，禁止保持最后一帧冒充实时</td></tr>
+<tr><td>物理检查</td><td>切换外观高斯、局部网格、MPM 粒子及截面，查看固定边界。对照力驱动、位移驱动和融合</td><td>合力残差、物理步长、反力、穿透和体积变化。异常时单独显示局部预测并提示仿真暂停</td></tr>
+<tr><td>材料标定</td><td>按提示完成指定深度探测；查看力–位移环、松弛曲线、候选模型和参数区间</td><td>标明实测、拟合、固定先验和未辨识。锁定参数版本后才能做独立验证</td></tr>
+<tr><td>验证回放</td><td>同轴显示四路视频、伪彩深度、预测面、实测面、误差和触觉。按位置、压头、材料、模型、K 筛选</td><td>区分原始观测、几何弱标签和模型推断。改动贴片后隐藏错位 GT，或固定原坐标另窗显示</td></tr></table>
+<h3>后端与实时预算</h3>
+<p>采集端加单调时间戳、设备标识、序号和标定版本。推理服务经 WebSocket 传力、中心、置信度、节点位移和局部载荷。物理服务接收同一时间轴的载荷并输出状态。实时画面与传感器数据用帧号对齐，队列拥塞时使用最新有效状态，仿真保留固定子步。真实在线模式没有测力计时关闭“实测力”曲线。</p>
+<p>采集频率若仍约 6 Hz，单次间隔约 167 ms。渲染可以插值到 30 FPS，但不会新增独立测量。首版将触觉帧到达至画面更新 P95 ≤ 100 ms 和渲染 ≥ 30 FPS 作为目标。完整按压到像素延迟用同机位高速录像另测。若要求端到端低于 100 ms，应先实测并提升采样频率，再按新时间尺度训练。</p>
+<div class="call"><b>90 秒演示</b>　前 15 秒转动手机重建物体。接着 15 秒确认贴片和归零。用 30 秒展示中心、未见位置与保压。再用 15 秒看截面和回弹。最后 15 秒切到带真值回放，展示模型在哪里准确、哪里只能预测。</div>
+</section>
+<section id="validation"><h2><span>07</span>如何决定模型、控制点和演示版本</h2>
+<p>现有两组 pilot 不用于正式划分。60 组先按计划坐标分成 44 组训练、6 组验证、10 组测试。同位置的重复按压与两种海绵放在同一集合。已反复查看过的 5 个留出坐标用于开发评估，正式发布前再采集未参与开发的连续随机位置。</p>
+<table><tr><th>实测基线</th><th>结果</th><th>解读</th></tr>
+<tr><td>共享触点模型</td><td>全帧力 MAE 1.82 N，加载力 MAE 3.02 N，位置平均距离 8.70 mm</td><td>测试有力标签 21,615 帧，其中加载 11,263 帧。位置对照为人工计划坐标</td></tr>
+<tr><td>16 控制点</td><td>可见区域 1.390 mm，凹陷区 2.209 mm</td><td>凹陷区指实测下沉超过 1 mm 的可见单元</td></tr>
+<tr><td>64 控制点</td><td>可见区域 1.264 mm，凹陷区 2.051 mm</td><td>32 组 352 张训练表面，4 组 44 张验证，9 组 99 张测试。仍是选定关键帧实验</td></tr></table>
+<h3>消融顺序与验收</h3>
+<ol><li>冻结全帧数据清单、时钟校正、空载处理、掩码和划分。按坐标分块、留压头族、A 训 B 测与反向、留物体、重贴、曲率和真实手指逐项验证。任何会使用压力或深度真值的预处理必须隔离到监督侧。</li>
+<li>先比较特征统计、TCN 与 GRU，再对胜出编码器扫描 K 与解码方式。首轮单种子筛选，入围组合至少 3 个随机种子。按采集和位置报告均值、最差组与分组重采样区间，避免把相邻帧当成独立样本。</li>
+<li>建议首轮目标为加载力 MAE ≤ 2.5 N、位置平均距离 ≤ 7 mm、可见凹陷区 MAE ≤ 1.8 mm。所有基线必须在相同的全帧子集上重跑。另报峰值误差、P95、漏报率、无载误触发、加载和卸载反向误差。双头报告配对位置与分离成功率。</li>
+<li>物理层对照仅贴片形变、纯力 MPM 和融合。用外部深度或表面标记测贴片外位移，检查回弹、持续按压漂移和侧向变形。台面静力测试建议法向力残差 ≤ 5%，动态测试须计入惯性。未经外部观测验证的内部应力和参数标为仿真值。</li></ol>
+<h3>工程交付顺序</h3>
+<p>以下为单人、已有设备可用时的开发工日估计，不含硬件采购与补采样排队。M1 与 M2 可交错。每阶段保留可独立运行的回放和验收报告。</p>
+<table><tr><th>阶段</th><th>交付物</th><th>估计工日</th></tr>
+<tr><td>M0</td><td>核对全帧导入、传感器协议、可见性和独立验证集</td><td>1–2</td></tr>
+<tr><td>M1</td><td>全帧时序训练、控制点对照、实时输入与记录回放</td><td>3–5</td></tr>
+<tr><td>M2</td><td>单个真实手机扫描资产、公制定标、四角贴合和高斯静态渲染</td><td>3–5</td></tr>
+<tr><td>M3</td><td>已知材料与固定支撑的体积 MPM，动态高斯、延迟测试和真实对照</td><td>5–10</td></tr>
+<tr><td>M4</td><td>新样品探测标定、参数辨识、拒识和跨物体盲测</td><td>另计 2–4 周起</td></tr></table>
+</section>
+<section id="eta"><h2><span>08</span>什么时候可以开始全量训练</h2>
+<p><b>估算基准为 2026 年 12 月 20 日 17:33，北京时间。</b> 4 台相机合计 579,471 张深度图，按每组每相机已有 11 张样本的平均字节数加权，预计约 211.2 GiB。17:33 的快照中，AFS 已核验 44,636 张，约 7.70%。这里按相机计数，不能当作 44,636 个独立四视角训练时刻。</p>
+<table><tr><th>环节</th><th>测量依据</th><th>剩余量级</th></tr>
+<tr><td>39 组 ZIP</td><td>369,306 张。近期两组网络净载荷约 2.5–3.4 MiB/s，另有已有断点复用</td><td>约 120 GiB，持续传输约 10–15 小时，另计打包及重试</td></tr>
+<tr><td>23 组散文件</td><td>210,165 张。两段实测约 2.0 和 2.8 张/秒，不能套用整包峰值</td><td>约 20.1 万张，约 20–28 小时，加上目录枚举、校验与重新连接</td></tr>
+<tr><td>AFS 经 TOS 至 vePFS</td><td>新深度包约 18 分钟交付 2.6 GiB，旧包另有失败重试。按可持续 1.8–3.0 MiB/s 做敏感性估算</td><td>保守按 205 GiB 估计，约 19–33 小时，可与下载重叠</td></tr>
+<tr><td>训练标签</td><td>单 CPU 进程实测 64 个时刻四路解码、投影与融合用 10.34 秒，未含全部 I/O、筛查和模型训练</td><td>145,365 时刻线性外推约 6.5 小时。按包流水处理可减少末尾等待</td></tr></table>
+<div class="call">建议预留 <b>30–48 小时</b> 至第一轮全帧训练可以启动，即北京时间 12 月 21 日深夜至 22 日傍晚。需要保持 Mac、代理和授权终端运行，修复失败分包，并按时接通全帧标签生成与数据加载。持续停机、配额限制、质量异常或等待 GPU 均会顺延。这个时间窗不包含模型收敛。</div>
+<h3>改变网速假设，查看瓶颈</h3>
+<div class="calc"><label>ZIP 有效 MiB/s<input id="z" type="number" min=".1" step=".1" value="2.8"></label><label>散图每秒张数<input id="l" type="number" min=".1" step=".1" value="2.4"></label><label>转存有效 MiB/s<input id="t" type="number" min=".1" step=".1" value="2.2"></label><output id="out"></output></div>
+<p class="note">估算器对三段取最大值，再加 6.5 小时串行标签计算。未加入额外失败重试、审核和作业排队。样本大小估计可能随相机、压头和拍摄条件变化。实际进度请看<a href="http://127.0.0.1:8765/campaign/">四视角回放页</a>。</p>
+<p><b>现在能做的训练</b>　全量信号已经支持力与位置训练。深度训练先用已核验完整组测试输入、掩码和显存，再按新增的训练组扩展。正式全帧版本要先把两种归档格式统一到同一索引，生成逐时刻掩码和标签，核对缺失清单并冻结版本。下载完成不会自动触发全量训练。</p>
+</section>
+</article></main><script>
+function compute(){
+const a=['z','l','t'].map(k=>+document.getElementById(k).value),out=document.getElementById('out')
+if(a.some(x=>x<=0||!Number.isFinite(x))){out.textContent='请填写正数';return}
+const h=[120*1024/a[0]/3600,201000/a[1]/3600,205*1024/a[2]/3600],m=Math.max(...h)
+out.textContent='预计瓶颈为'+[' ZIP 下载','散文件下载','转存'][h.indexOf(m)]+'，约 '+m.toFixed(1)+' 小时。若之后串行生成标签，合计约 '+(m+6.5).toFixed(1)+' 小时。'
+}
+document.querySelectorAll('input').forEach(el=>el.oninput=compute);compute()
+</script></body></html>
