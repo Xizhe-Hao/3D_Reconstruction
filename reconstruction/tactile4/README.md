@@ -44,3 +44,34 @@ The input is the last 24 samples of the 4×4 array at roughly 6 Hz. Reset at cli
 The dense baseline uses a GRU and a coarse field upsampled bilinearly. The kernel variants learn nonnegative shares of the total force, offsets from the 16 pads, positive effective compliances and anisotropic widths. Their weighted centroid gives the contact centre. Each local force times compliance sets the amplitude of a Gaussian depression. These are modelling assumptions. The shares are non-unique and have no independent pressure supervision. At near-zero load the kernel model cannot represent persistent dents well. Compare a single frame to the temporal variant to assess hysteresis. The spatial second-difference penalty discourages sharp artifacts in missing regions.
 
 Choose checkpoints by validation force MAE / 5 plus weighted shape MAE (7× for measured drops over 1 mm) and, for multi-position data, mean contact L1 position error / 20. Test position uses Euclidean distance on frames over 1 N. Dent metrics pool visible cells with measured depression over 1 mm. The viewer displays per-frame visible MAE separately from pooled dent MAE and p90. Display quantization is 0.05 mm. Unmeasured regions remain unverified even when the prediction looks smooth.
+
+## Four-D405 campaign
+
+The campaign scripts operate on the two package layouts described in [transfer/DRIVE.md](transfer/DRIVE.md). Keep the private dataset and generated pages outside the source tree. Dependencies include Python 3.10+, NumPy, SciPy, OpenCV and PyTorch 2.6+. Run from this directory.
+
+```sh
+python -m unittest -v
+(cd transfer && python -m unittest -v)
+# DATA has the current package README, sessions.csv, calibration, signals and samples.
+python campaign.py "$DATA" "$OUT/signals"
+python report.py "$DATA" "$OUT/signals.html" "$OUT/signals"
+python generalization.py "$DATA" "$OUT/heldout"
+python surface.py "$DATA" "$OUT/maps"
+python campaign.py "$DATA" "$OUT/joint" --surface "$OUT/maps"
+python report.py "$DATA" "$OUT/joint.html" "$OUT/joint" --surface "$OUT/maps"
+python predict_campaign.py "$OUT/joint/shared.pt" sensor_raw.csv "$OUT/inference.npz"
+```
+
+When new samples are still arriving, run the optional CPU controller instead of running surface and joint training manually. Only give it a directory where completed archives are published atomically.
+
+```sh
+python build_live.py "$DATA" "$OUT/live" "$OUT/maps" --minutes 55
+```
+
+Check latest.json and the selected snapshot's summary.json. The signal-only run and joint runs are different fits. Never compare pooled surface metrics across snapshots with different test coverage. The validation criterion is loaded-frame force MAE divided by 5, local sink MAE divided by 3, centre error divided by 10, plus visible dent MAE if available. When zero validation sessions have maps the selected model has **not** been selected on surface performance. Only snapshots with both train and test maps are published. Sample selection by measured force biases the surface benchmark toward holds.
+
+Registration uses the measured unloaded top plane, paired black pad components, the 21.5 mm pitch, and a rigid lattice fit for each view. The board and array orientations are specific to this rig. Array columns follow rotated world +x and rows follow rotated world -y. At least two pose estimates must agree. Inspect fits on new rigs and re-evaluate this convention when the camera board or film rotates. Per-cell displacement is the median of agreeing camera-specific height differences relative to three unloaded frames. The joint benchmark requires multiple views and excludes the nominal loaded punch footprint with a 5 mm safety margin. Round and twin footprints use declared diameters, the triangle and hemisphere use conservative bounding circles. The mask cannot guarantee that every occlusion has been removed.
+
+Each sample uses before-contact baseline subtraction and histories ending at the current frame. The dense network and both convolutional comparators learn absolute or local features. The shared model encodes each pad with the same weights. Sorted readings and pooled features predict force and local sink without pad identifiers. Positive normalized response weights determine the centre, and position-dependent kernel superposition gives the displacement field. The spatial weights are latent and do not constitute a calibrated pressure map. The structural tests include reflection symmetry, temporal causality, registration with missing pads, and reconstruction from viewer parameters.
+
+The primary split holds out exact planned xy coordinates across materials, shapes and repeats. The pilot for each sponge is excluded. Stress tests in generalization.py hold out hemispherical and twin tips together, or one sponge at a time. Changes in tip, position and sponge are partly confounded by the original design. Position is the nominal centre, not independently measured centre of pressure. Use raw sensor input only for inference. The first three seconds must be unloaded. Results have 45×45 normal drops, predicted force, local sink and one contact centre per frame. Positions below the 1 N gate are undefined. Multiple contacts are not individually localized.

@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>触觉重建 · 未见位置实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b131f;color:#e7f1fc;font:14px/1.55 system-ui,"PingFang SC",sans-serif;--b:#28394f;--m:#9eb1c9;--green:#5bddc4;--orange:#ffb264;font-variant-numeric:tabular-nums}main{max-width:1300px;margin:auto;padding:22px 3vw}h1{font-size:26px;margin:3px 0 0}h2{font-size:16px;margin:0}small,footer,.s{color:var(--m);font-size:12px}b{font-weight:550}.tag{font:600 11px/1.3 ui-monospace,monospace;letter-spacing:2px}.g,.tag{color:var(--green)}.o{color:var(--orange)}nav,.flex,.play{display:flex;gap:14px;align-items:center}nav,.flex{justify-content:space-between;flex-wrap:wrap}
+section{border:1px solid var(--b);border-radius:14px;background:#111d2c;padding:18px 21px;min-width:0}.layout{display:grid;grid-template-columns:minmax(340px,1fr) 1.6fr;gap:16px;margin:18px 0}button,select{background:#1a2b40;border:1px solid #3b506a;color:inherit;font:inherit;padding:8px 12px;border-radius:7px;cursor:pointer}button:hover,select:hover{border-color:var(--green)}canvas{display:block;width:100%}#grid{aspect-ratio:1;max-width:400px;margin:4px auto}#charts{height:280px;cursor:pointer}.kv{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0;gap:8px}.kv b{font-size:24px;font-weight:500;display:block}.kv span{font-size:15px}.play{margin:12px 0}input{min-width:0;flex:1;accent-color:var(--green)}#play{background:var(--green);color:#072a2c;font-weight:650;min-width:70px;padding:6px}table{width:100%;border-collapse:collapse;text-align:right;margin:12px 0}td,th{padding:8px 10px;border-bottom:1px solid var(--b)}th{font-size:12px;color:var(--m);font-weight:400}th:first-child,td:first-child{text-align:left}tbody tr{cursor:pointer}tr.on{color:var(--green);background:#18343a}footer{margin:15px 0}#details{overflow:auto}#details table{min-width:590px}.note{color:#f3cb98;background:#30291f;border-radius:9px;padding:10px 14px;margin:14px 0}
+@media(max-width:810px){.layout{grid-template-columns:1fr}section{padding:14px}main{padding:15px}h1{font-size:22px}#grid{max-width:320px}.kv b{font-size:20px}.kv span{font-size:13px}.play,.flex{gap:7px}select{max-width:92vw}#counter{font-size:11px}.row{display:block}.kv small{font-size:11px}}
+#maps{display:grid;grid-template-columns:1fr 1fr;text-align:center;margin-top:12px}#maps canvas{height:clamp(210px,22vw,320px);touch-action:none;cursor:grab}#keys{display:flex;gap:6px;flex-wrap:wrap}#keys button{font-size:12px;padding:5px 8px}#keys .on{background:#245247;color:#68f8d9}#showErr:disabled{opacity:.5}#spectrum{background:linear-gradient(90deg,#284e79,#24aeac,#a4e5b5,#ffd077,#ff805c);height:6px;width:145px;border-radius:4px}#meshPanel{margin-bottom:16px}@media(max-width:700px){#maps canvas{height:32vw}#maps{font-size:12px}}
+</style>
+<main><nav><div><div class="tag">TACTILE LAB　/　D405 × 4</div><h1>未见位置的触觉预测</h1></div>
+<div class="flex"><select id="clip" aria-label="测试采集"></select><select id="mode" aria-label="模型"></select></div></nav>
+<div class="note" id="note">整组留出 5 个位置，覆盖两种海绵。下陷量取自压头旁的局部区域，不能代表整张表面的形变。</div>
+<section id="meshPanel" hidden><div class="flex"><h2>表面下陷量 <small>　2 mm 网格 · 垂直放大 2 倍</small></h2><div class="flex"><small>拖动旋转 · 双击复位</small><button id="showErr">显示误差</button></div></div>
+<div id="maps"><div><span id="obsTitle"></span><canvas id="obs"></canvas></div><div><span id="predTitle"></span><canvas id="pred"></canvas></div></div>
+<div class="flex"><small id="qual"></small><div class="flex s">0 <div id="spectrum"></div><span id="peak"></span></div></div>
+<div style="display:flex;align-items:center;gap:10px;margin-top:12px"><small style="white-space:nowrap">关键帧</small><div id="keys"></div></div></section>
+<div class="layout"><section><div class="flex"><h2>触觉阵列与接触中心</h2><small>间距 21.5 mm</small></div>
+<canvas id="grid"></canvas><div class="flex"><small class="g">＋ 计划中心</small><small class="o">◎ 预测中心</small><small>基线 − ADC</small></div>
+<div class="flex" style="margin-top:12px"><span id="pos"></span><span id="error"></span></div>
+</section>
+<section><div class="flex"><h2>整段按压过程</h2><small><span class="g">━ 参考值</span>　<span class="o">━ 预测</span>　点击曲线跳转</small></div>
+<div class="kv" id="kv"></div><canvas id="charts"></canvas>
+<div class="play"><button id="play">▶ 播放</button><input type="range" aria-label="帧位置" id="seek" min="0" value="0"><span id="counter"></span><select id="speed" aria-label="速度"><option>1×</option><option>4×</option><option selected>10×</option></select></div>
+<small id="single"></small></section></div>
+<section><div class="flex"><h2>留出位置的模型对照</h2><small id="n"></small></div><div id="details"><table><thead><tr id="headRow"><th>模型</th><th>力 MAE / N</th><th>受力帧 MAE / N</th><th>定位误差 / mm</th><th>局部下陷 MAE / mm</th></tr></thead><tbody id="scores"></tbody></table></div>
+<small id="mapInfo"></small><small>受力帧指实测力超过 1 N 的帧。定位误差是预测中心与计划中心的平均欧氏距离，手工摆放本身存在几毫米偏差。双压头只评估合力中心。点击模型行切换。</small></section>
+<details style="margin-top:14px;color:var(--m)"><summary style="cursor:pointer">怎样解读四个模型和压头遮挡区？</summary>
+<p>稠密网络直接预测各位置的变形。单帧与时序空间卷积学习相邻触点的局部响应。共享触点模型对每个触点使用相同的参数，以响应加权平均位置估算接触中心。时序输入最多使用当前与过去 23 帧的信号统计。</p>
+<p>空间模型将每个触点的影响表示为局部下陷曲面，叠加后获得整张预测图。分配权重没有独立压力计验证，不能当作真实压力分布。参考位置来自按压计划，手工对齐存在误差。曲线上的局部下陷量与表面最大下陷量是不同的测量值。</p>
+<p>所有位置都按坐标分组。受力阈值为 1 N。默认模型按验证误差选择，形变验证组为 0 时，选择依据只有力、接触中心和局部下陷量。结果随已收到的四相机样本变化，请对照组数查看。</p></details>
+<footer>62 组采集，剔除 2 组试压。44 组训练、6 组验证、10 组测试。模型只接收当前及历史触觉读数。参考力由 Mark-10 测得，下陷由相机测得。空缺标签不计分。</footer></main>
+<script>
+const D=__REPORT__, $=id=>document.getElementById(id),names={dense:'稠密网络',frame:'单帧空间卷积',field:'时序空间卷积',shared:'共享触点模型'},mint='#5bddc4',orange='#ffb264',fmt=v=>v==null?'—':v.toFixed(2)
+let c,i,p,timer
+for(const [i,q] of D.clips.entries())$('clip').add(new Option(q.name,i))
+for(let [k,m] of Object.entries(D.models)){
+ $('mode').add(new Option(names[k],k));let r=$('scores').insertRow();r.dataset.k=k;r.onclick=()=>{$('mode').value=k;render()}
+ for(let n of [names[k],m.force_N,m.loaded_N,m.xy_mm,m.sink_mm])r.insertCell().textContent=typeof n==='number'?fmt(n):n
+}
+$('mode').value=D.selected
+let m=D.models[D.selected];$('n').textContent=m.labeled_frames+' 个力标签　·　'+m.loaded_frames+' 个受力帧'
+function setup(id){let e=$(id),w=e.clientWidth,h=e.clientHeight,r=window.devicePixelRatio||1;if(e.width!==Math.round(w*r)||e.height!==Math.round(h*r)){e.width=w*r;e.height=h*r}let g=e.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return [g,w,h]}
+function drawGrid(){
+ let [g,w,h]=setup('grid'),a=w/104,X=x=>w/2+x*a,Y=y=>h/2+y*a
+ function line(x,y,u,v,col,l=1){g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.strokeStyle=col;g.lineWidth=l;g.stroke()}
+ for(let b=-43;b<=43;b+=21.5){line(X(b),Y(-43),X(b),Y(43),'#314359');line(X(-43),Y(b),X(43),Y(b),'#314359')}
+ g.textAlign='center';g.font='12px system-ui'
+ for(let j=0;j<16;j++){
+ let x=X(((j%4)-1.5)*21.5),y=Y((Math.floor(j/4)-1.5)*21.5),v=c.x[i][j]
+ let k=Math.min(1,Math.sqrt(Math.max(0,v)/1450));g.fillStyle='rgba(73,188,212,'+(.12+k*.88)+')';g.fillRect(x-a*8.5,y-a*8.5,17*a,17*a);g.fillStyle=k>.65?'#092334':'#d8eaff';g.fillText(v,x,y+4)
+ if(j<4){g.fillStyle='#91a9c5';g.fillText('C'+(j+1),x,16)}
+ if(!(j%4)){g.fillStyle='#91a9c5';g.fillText('R'+(j/4+1),13,y+4)}}
+ let [x,y]=c.target.map((v,k)=>k?Y(v):X(v))
+ for(let [color,l] of [['#0a1d25',6],[mint,3]]){line(x-10,y,x+10,y,color,l);line(x,y-10,x,y+10,color,l)}
+ if(p.f[i]>1){let u=X(p.x[i]),v=Y(p.y[i]);g.setLineDash([4,4]);line(x,y,u,v,'#f5ceb6',1.5);g.setLineDash([]);g.beginPath();g.arc(u,v,8,0,7);g.strokeStyle='#15202d';g.lineWidth=6;g.stroke();g.strokeStyle=orange;g.lineWidth=3;g.stroke()}
+}
+function charts(){
+ let [g,w,h]=setup('charts'),X=j=>31+(w-36)*c.t[j]/c.t.at(-1)
+ for(let [row,key,unit]of [[0,'f','N'],[1,'s','mm']]){
+ let base=(row+1)*h/2-21, max=Math.ceil(Math.max(...c[key],...p[key])/5)*5,Y=v=>base-v*(h/2-41)/max
+ g.font='11px system-ui';g.fillStyle='#90a8c1';g.fillText(unit,0,Y(max)-5)
+ for(let v of [0,max/2,max]){g.fillText(v,0,Y(v)+5);g.lineWidth=1;g.strokeStyle='#293c55';g.beginPath();g.moveTo(X(0),Y(v));g.lineTo(w,Y(v));g.stroke()}
+ for(let [d,col]of [[c[key],mint],[p[key],orange]]){g.beginPath();g.strokeStyle=col;g.lineWidth=1.5
+ d.forEach((v,j)=>{if(v!=null){if(!j||d[j-1]==null)g.moveTo(X(j),Y(v));else g.lineTo(X(j),Y(v))}});g.stroke()
+ if(d[i]!=null){g.fillStyle=col;g.beginPath();g.arc(X(i),Y(d[i]),4,0,7);g.fill()}}
+ }
+ g.strokeStyle='#a0b4c5';g.lineWidth=1;g.beginPath();g.moveTo(X(i),1);g.lineTo(X(i),h-20);g.stroke();g.fillStyle='#8ea2b8'
+ for(let v=0;v<c.t.at(-1);v+=w>470?60:120)g.fillText(v+'s',31+(w-36)*v/c.t.at(-1),h-3)
+}
+function render(){
+ p=c.p[$('mode').value];$('seek').value=i;$('counter').textContent=fmt(c.t[i])+' s'
+ let err=c.f[i]>1?Math.hypot(c.target[0]-p.x[i],c.target[1]-p.y[i]):null
+ $('error').textContent='误差 '+fmt(err)+' mm';$('pos').textContent='预测 '+(p.f[i]>1?'('+[p.x[i],p.y[i]].map(v=>v.toFixed(1)).join(', ')+') mm':'未接触')
+ $('kv').innerHTML=[['接触力 / N',c.f[i],p.f[i]],['下陷量 / mm',c.s[i],p.s[i]],['帧编号',null,c.id[i]]].map(([s,a,b],k)=>'<div><small>'+s+'</small><b>'+(k===2?b:'<span class="g">'+fmt(a)+'</span> <span class="o">'+fmt(b)+'</span>')+'</b></div>').join('')
+ $('single').textContent='本组受力帧　力误差 '+fmt(p.err[0])+' N　·　定位 '+fmt(p.err[1])+' mm　·　下陷 '+fmt(p.err[2])+' mm'
+ for(let r of $('scores').rows)r.classList.toggle('on',r.dataset.k===$('mode').value)
+ drawGrid();charts();drawMesh()
+}
+function pause(){clearInterval(timer);timer=null;$('play').textContent='▶ 播放'}
+function choose(){pause();c=D.clips[+$('clip').value];i=c.f.indexOf(Math.max(...c.f));$('seek').max=c.t.length-1;if(hasMap)setupFrames();render()}
+$('clip').onchange=choose;$('mode').onchange=render;$('seek').oninput=e=>{i=+e.target.value;render()}
+$('play').onclick=()=>{if(timer)return pause();$('play').textContent='Ⅱ 暂停';timer=setInterval(()=>{i=(i+parseInt($('speed').value))%c.t.length;render()},167)}
+$('charts').onclick=e=>{let t=(e.offsetX-31)/($('charts').clientWidth-36)*c.t.at(-1);i=c.t.findIndex(v=>v>=t);if(i<0)i=c.t.length-1;render()}
+const hasMap=!!D.models[D.selected].dent_mm
+let angle=-.56,tilt=.64,showErr=false
+function unpack(s){return new Int16Array(Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer)}
+function field(p,i,k){
+ if(typeof p.params==='string')p.params=unpack(p.params)
+ const out=new Float32Array(2025),a=p.params
+ if(k==='dense'){
+  for(let r=0;r<45;r++)for(let c=0;c<45;c++){
+   let x=c*14/44,y=r*14/44,b=Math.min(13,Math.floor(x)),d=Math.min(13,Math.floor(y)),u=x-b,v=y-d,t=i*225+d*15+b
+   out[r*45+c]=((a[t]*(1-u)+a[t+1]*u)*(1-v)+(a[t+15]*(1-u)+a[t+16]*u)*v)/100
+  }
+ }else for(let j=0;j<16;j++){
+  let n=i*80+j*5,dx=a[n]/100,dy=a[n+1]/100,sx=a[n+2]/100,sy=a[n+3]/100,amp=a[n+4]/100
+  let x=Array.from({length:45},(_,t)=>amp*Math.exp(-.5*((t*2-44-dx)/sx)**2))
+  for(let r=0;r<45;r++){let v=Math.exp(-.5*((2*r-44-dy)/sy)**2);for(let l=0;l<45;l++)out[r*45+l]+=x[l]*v}
+ }
+ return out
+}
+function keyList(){return Object.keys(c.obs).map(Number).sort((a,b)=>a-b)}
+function drawMesh(){
+ if(!hasMap)return
+ let k=$('mode').value,z=field(p,i,k),ref=c.obs[i],keys=keyList()
+ if(ref&&typeof ref==='string')ref=c.obs[i]=unpack(ref)
+ let obs=ref?Array.from(ref,v=>v===-32768?NaN:v/100):null
+ let e=obs?obs.map((v,j)=>Math.abs(v-z[j])).filter(Number.isFinite):[]
+ $('qual').textContent=obs?'可见比例 '+Math.round(e.length/20.25)+'%　·　可见区误差 '+fmt(e.reduce((x,y)=>x+y,0)/e.length)+' mm':(keys.length?'当前帧无相机对照，点击关键帧跳转':'本组暂未完成四路重建')
+ $('showErr').disabled=!ref
+ $('showErr').textContent=showErr&&ref?'恢复下陷图':'显示误差'
+ $('peak').textContent=showErr&&ref?'5+ mm':'15+ mm'
+ $('obsTitle').textContent=showErr&&ref?'实测几何 · 误差着色':'四路深度融合'
+ $('predTitle').textContent=showErr&&ref?'预测几何 · 误差着色':'仅触觉预测'
+ mesh('obs',obs,showErr&&obs?z:null);mesh('pred',z,showErr?obs:null)
+ for(let b of $('keys').children)b.classList.toggle('on',+b.value===i)
+}
+function mesh(id,a,b){
+ const [g,w,h]=setup(id),s=Math.min(w/140,h/106),sn=Math.sin(angle),cs=Math.cos(angle)
+ function pt(x,y,z){return [w/2+s*(x*cs-y*sn),h*.43+s*((x*sn+y*cs)*tilt+2*z*Math.sqrt(1-tilt*tilt))]}
+ g.strokeStyle='#2b4159';g.lineWidth=.7
+ for(let v=-44;v<=44;v+=11)for(let k of [0,1]){
+ let p=k?pt(v,-44,0):pt(-44,v,0),q=k?pt(v,44,0):pt(44,v,0)
+ g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()}
+ if(!a){g.fillStyle='#abbcd0';g.textAlign='center';g.fillText('无该帧观测',w/2,h/2);return}
+ let pts=[],faces=[]
+ for(let k=0;k<2025;k++){
+ let x=(k%45)*2-44,y=Math.floor(k/45)*2-44
+ if(!Number.isFinite(a[k])||(b&&!Number.isFinite(b[k])))continue
+ let z=a[k],val=b?Math.abs(z-b[k]):z
+ pts[k]=[pt(x,y,z),val]
+ if(k>45&&k%45&&pts[k-1]&&pts[k-46]&&pts[k-45])faces.push([x*sn+y*cs,k])
+ }
+ faces.sort((a,b)=>a[0]-b[0])
+ const ramp=[[40,78,121],[36,174,172],[164,229,181],[255,208,119],[255,128,92]]
+ for(let [,k]of faces){let v=[k,k-1,k-46,k-45].map(t=>pts[t]);g.beginPath()
+ v.forEach(([p],j)=>j?g.lineTo(...p):g.moveTo(...p));g.closePath()
+ let u=Math.max(0,Math.min(3.999,v.reduce((a,x)=>a+x[1],0)/(b?5:15))),n=Math.floor(u)
+ g.fillStyle='rgb('+ramp[n].map((v,j)=>Math.round(v+(u-n)*(ramp[n+1][j]-v))).join(',')+')'
+ g.fill();g.lineWidth=.55;g.strokeStyle='rgba(9,29,49,.45)';g.stroke()}
+}
+function setupFrames(){
+ $('keys').replaceChildren()
+ let highest=-Infinity
+ for(let j of keyList()){
+  let b=document.createElement('button');b.value=j;b.textContent=c.t[j].toFixed(1)+'s';b.onclick=()=>{pause();i=j;render()}
+  $('keys').append(b)
+  if(c.f[j]!=null&&c.f[j]>highest){i=j;highest=c.f[j]}
+ }
+}
+if(hasMap){
+ $('meshPanel').hidden=false
+ $('note').textContent='形变监督已覆盖 '+D.coverage.train+' 组训练、'+D.coverage.val+' 组验证、'+D.coverage.test+' 组测试。点击关键帧查看四路相机对照。实测空白区没有可靠观测，未纳入形变误差。'
+ for(let e of [$('obs'),$('pred')]){
+  e.onpointerdown=a=>e.setPointerCapture(a.pointerId)
+  e.onpointermove=a=>{if(e.hasPointerCapture(a.pointerId)){angle+=a.movementX*.012;tilt=Math.max(.15,Math.min(.99,tilt+a.movementY*.007));drawMesh()}}
+  e.ondblclick=()=>{angle=-.56;tilt=.64;drawMesh()}
+ }
+ $('showErr').onclick=()=>{showErr=!showErr;drawMesh()}
+ for(let label of ['凹陷 MAE / mm','P90 / mm']){let th=document.createElement('th');th.textContent=label;$('headRow').append(th)}
+ for(let row of $('scores').rows)for(let name of ['dent_mm','p90_mm'])row.insertCell().textContent=fmt(D.models[row.dataset.k][name])
+ $('mapInfo').textContent='凹陷区误差仅统计 '+D.models[D.selected].map_frames+' 个测试关键帧中，至少两台相机一致、避开压头且下陷超过 1 mm 的网格。'
+}
+
+window.onresize=render;if(hasMap)$('clip').selectedIndex=Math.max(0,D.clips.findIndex(v=>Object.keys(v.obs).length));choose()
+</script></html>

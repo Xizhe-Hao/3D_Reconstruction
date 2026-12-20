@@ -44,7 +44,7 @@ def registration(anchors):
     return rot, offset, residual
 
 
-def project(raw, camera, world, alignment, z_bounds):
+def project(raw, camera, world, alignment, z_bounds, stride=1):
     k = camera["depth_intrinsics"]
     if raw is None or raw.dtype != np.uint16 or raw.shape != (k["height"], k["width"]):
         raise ValueError("Expected uint16 depth at recorded resolution")
@@ -52,7 +52,8 @@ def project(raw, camera, world, alignment, z_bounds):
     # Reject mixed foreground/background pixels at depth boundaries.
     kernel = np.ones((3, 3), np.uint8)
     valid = (z > 0) & ((cv2.dilate(z, kernel) - cv2.erode(z, kernel)) < 0.025 * z)
-    v, u = np.nonzero(valid)
+    v, u = np.nonzero(valid[::stride, ::stride])
+    v, u = v * stride, u * stride
     corr = world["depth_correction"]
     d = (z[v, u] - corr["offset_mm"]) / (1 + corr["scale_error"])
     cam = np.column_stack(
