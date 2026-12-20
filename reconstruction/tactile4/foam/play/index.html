@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Playground · 触觉实验室</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"../vendor/build/three.module.js","three/addons/":"../vendor/examples/jsm/"}}</script></head>
+<body><main>
+<header><div class="flex"><i class="logo"></i><div><h1>触觉实验室</h1><small>FOAM TWIN &nbsp; / &nbsp; PLAYGROUND</small></div></div><div class="tabs"><a href="../">实测回放</a><span>交互实验</span></div><select aria-label="海绵" id="sponge"><option value="B">海绵 B · 较软</option><option value="A">海绵 A · 较硬</option></select></header>
+<div role="alert" id="error"></div>
+<div class="layout">
+<section class="scene"><div class="bar"><h2>数字孪生</h2><div class="modes"><button id="photo" class="on">实拍纹理</button><button id="heat">下陷量</button><button id="slice">剖面</button><button id="cloud">物质点</button></div></div>
+<div id="stage">
+<div class="overlay" id="hud"><span id="live">正在载入</span><div id="loc"></div></div>
+<div class="view"><button id="home">全景</button><button id="top">俯视</button><button id="side">侧视</button></div>
+<div id="scale" class="overlay" hidden><i></i><span id="scaleText"></span></div>
+<div id="hint" class="overlay">拖动橙色握把调角度 · 拖动海绵改落点 · 拖动背景旋转</div>
+</div>
+<div class="stats">
+<div>法向载荷<b id="normal">—</b></div><div>切向分量<b id="shear">—</b></div><div>压入深度<b id="depth">—</b></div><div>模拟反力<b id="reaction">—</b></div></div>
+</section>
+<section class="sensor"><div class="bar"><h2>虚拟传感器</h2><div class="modes"><button id="delta" class="on">ΔADC</button><button id="raw">原始 ADC</button></div></div>
+<div class="inset"><div class="mat" id="matrix"></div>
+<div class="between mini"><span>低响应</span><i class="key"></i><span>高响应</span></div>
+<div class="between peak"><span id="channel">最强通道</span><output id="peak">—</output></div>
+<div class="between"><small id="lineLabel">16 路时序 · 最近 10 秒</small><button class="txt" id="export">导出 CSV ↓</button></div><canvas id="trace"></canvas>
+<div class="between mini"><span id="readout">模型估计 · 6 Hz</span><button class="txt" id="clear">清空曲线</button></div>
+</div></section>
+<section class="controls"><div class="bar"><h2>压杆控制</h2><div class="flex"><button id="reset">复位</button><button class="go" id="press" disabled>抬起压杆</button></div></div>
+<div class="fields">
+<label>压头形状<select id="tip"><option value="C1">半球 · Ø21.1 mm</option><option value="B1">圆面 · Ø15 mm</option><option value="B2">圆面 · Ø21.1 mm</option><option value="B3">圆面 · Ø30 mm</option><option value="B4">圆面 · Ø45 mm</option><option value="A1">长方形 · 35 × 10 mm</option><option value="A2">正方形 · 18.7 mm</option></select></label>
+<label>沿杆推力 <output id="forceV"></output><input type="range" min="0" max="20" step=".1" id="force" value="13"></label>
+<label>偏离竖直 <output id="tiltV"></output><input type="range" min="0" max="55" step="1" id="tilt" value="24"></label>
+<label>推力方位 <output id="azimuthV"></output><input type="range" min="0" max="359" step="1" id="azimuth" value="42"></label>
+<label>落点 X <output id="xV"></output><input type="range" min="-52" max="52" step=".25" id="x" value="-10.75"></label>
+<label>落点 Y <output id="yV"></output><input type="range" min="-66" max="66" step=".25" id="y" value="-10.75"></label>
+</div>
+<div class="bar presets"><div class="flex"><span>试一试</span><button id="center">中心间隙</button><button id="pad">单点垂直</button><button id="slant">斜向按压</button></div><label><input type="checkbox" id="showPads" checked> 显示电极响应</label></div>
+</section>
+<section class="notes"><div class="bar"><h2>实验说明</h2><span id="status">实时仿真</span></div>
+<div class="inset"><p id="warning"></p><p>点击海绵或右侧电极可移动压杆。上下拖动金属杆身调力度。空格切换按下与抬起。压头通过活动接头保持贴合，倾角控制推力方向。</p>
+<details><summary>传感器模型与适用范围</summary>
+<p id="validation"></p><p>输入为接触区域、法向载荷、压头形状、材料和近接触下陷量。法向力为沿杆推力的竖直分量。根据实测载荷与下陷曲线估算压入，物质点法计算周围形变。模拟反力不强制等于输入载荷。</p>
+<p>原始 ADC 由空载基线减去估计变化量得到。热色表示较强压力响应。切向位移为受限的近似滑动，未标定摩擦、剪切、速度和迟滞。页面读数均为估计值。</p></details></div></section>
+</div>
+</main><script type="module" src="./play.js"></script></body></html>

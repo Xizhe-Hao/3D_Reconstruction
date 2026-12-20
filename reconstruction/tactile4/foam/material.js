@@ -23,11 +23,11 @@ export function rest(m,x,y,z){
  return [a,z+height(m,a,b)*(1-v),b,j]
 }
 
-export async function prepareScan(m,name,scan,get){
+export async function prepareScan(m,name,scan,get,assetBase=""){
  if(m.scan)return
  const [heights,wall,tex,coverage]=await Promise.all([
     get(name+'-height.f32',true),get(name+'-wall.f32',true),
-    new T.TextureLoader().loadAsync(name+'-albedo.png'),new T.TextureLoader().loadAsync(name+'-coverage.png')])
+    new T.TextureLoader().loadAsync(assetBase+name+'-albedo.png'),new T.TextureLoader().loadAsync(assetBase+name+'-coverage.png')])
  for(const map of [tex,coverage]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.flipY=false}
  m.scan={...scan,z:new Float32Array(heights),wall:new Float32Array(wall),tex,coverage}
  if(m.scan.z.length!==scan.size**2||m.scan.wall.length!==scan.rad.length*21*4)throw Error('外观数据尺寸不匹配')
