@@ -20,10 +20,33 @@ with sync_playwright() as p:
         "document.querySelector('#video').readyState>=2 && document.querySelector('#force').textContent.includes('18.85')",
         timeout=13000,
     )
+    # One synthetic cell with 20 percent uniaxial compression. All eight
+    # integration points must report the same determinant of F.
+    count, peak = page.evaluate("""async () => {
+      const {materialPoints} = await import('./material.js')
+      const d=new Int16Array(24)
+      for(let i=4;i<8;i++)d[3*i+2]=-200
+      const m={x:[-5,5],y:[-5,5],z:[-10,0],particles:8,frames:1,net:{gridData:d},phys:{gridData:d},
+               scan:{size:21,rad:[5],wall:new Float32Array(84),z:new Float32Array(441)}}
+      const p=materialPoints(m)
+      const r=p.update(0,'net',-100,100)
+      return [r.count,r.peak]
+    }""")
+    assert count == 8 and abs(peak - 0.2) < 1e-5
     page.wait_for_timeout(600)
     page.screenshot(path="/tmp/foam-wide.png", full_page=True)
     assert "贴片 88 × 88" in page.locator("#geometry").inner_text()
     assert "侧壁最大外扩" in page.locator("#motion").inner_text()
+    for key in ("slice", "cloud", "coverage", "heat"):
+        page.click("#" + key)
+        page.wait_for_timeout(220)
+        page.locator("#stage").screenshot(path="/tmp/foam-" + key + ".png")
+        if key == "slice":
+            count = page.locator("#mpmLabel").inner_text()
+            page.locator("#cut").fill("-38")
+            assert page.locator("#mpmLabel").inner_text() != count
+        if key == "cloud":
+            assert "最大压缩" in page.locator("#mpmLabel").inner_text()
     page.click("#outer")
     page.click("#closeup")
     page.click("#reset")
@@ -39,6 +62,9 @@ with sync_playwright() as p:
     page.wait_for_function(
         "document.querySelector('#force').textContent.includes('20.08')"
     )
+    page.click("#photo")
+    page.click("#reset")
+    page.locator("#stage").screenshot(path="/tmp/foam-b2.png")
     page.select_option("#sample", "2")
     page.wait_for_function(
         "document.querySelector('#force').textContent.includes('26.69')"

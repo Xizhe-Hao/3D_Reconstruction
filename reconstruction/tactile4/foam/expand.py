@@ -72,7 +72,13 @@ def generate(row, geom, root):
         )
         u, j = solve(x, y, z, drive, steps=26 if row["files"] else 45)
         fn = name + "-" + kind + ".i16"
-        # Only export the exterior nodes.
+        # Retain interior nodes, indexed [frame, z, y, x, xyz]. The viewer
+        # evaluates the solver's eight quadrature points with these same DOFs.
+        if abs(u).max() > 100:
+            raise ValueError("excess motion")
+        volume_file = name + "-" + kind + "-grid.i16"
+        (u * 100).round().astype("<i2").tofile(root / volume_file)
+        # Exterior-only file is retained for the original surface metrics.
         surface = np.ones(u.shape[1:4], dtype=bool)
         surface[1:-1, 1:-1, 1:-1] = False
         shell = u[:, surface, :]
@@ -80,7 +86,7 @@ def generate(row, geom, root):
             raise ValueError("excess motion")
         (shell * 100).round().astype("<i2").tofile(root / fn)
         side = float(np.max(np.linalg.norm(u[:, :, [0, -1], :, :2], axis=-1)))
-        out[kind] = {"file": fn, "minJ": j, "side": side}
+        out[kind] = {"file": fn, "grid": volume_file, "minJ": j, "side": side}
         print(name, kind, round(j, 3), round(side, 2), flush=True)
     return out
 

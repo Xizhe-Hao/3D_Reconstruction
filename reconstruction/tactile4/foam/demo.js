@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {rest,height,prepareScan,materialPoints} from './material.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 const $=id=>document.getElementById(id), put=(id,s)=>$(id).textContent=s
 let row,raw,n=0,mode='net',playing=false,tick,version=0
@@ -21,6 +22,10 @@ new ResizeObserver(()=>{gl.setSize(stage.clientWidth,stage.clientHeight);cam.asp
 scene.add(new T.HemisphereLight(0xfffbf4,0xacc6ce,1.65))
 const sun=new T.DirectionalLight(0xfffff5,2.0);sun.position.set(-80,155,65);scene.add(sun)
 const grid=new T.GridHelper(740,74,0x43696e,0x365055);grid.position.y=-40.2;scene.add(grid)
+let seam=[]
+let appearance='photo',particles,base,surfaceMap,sideRGB,textureMaterial,topGroups
+const section=new T.Plane(new T.Vector3(0,0,-1),0)
+gl.localClippingEnabled=true
 let geo,pos,colors,mesh,wire,plane,block,uv,part,coords,shellIndex,skinCount,ring
 function segment(axis,x){
  let a=0
@@ -29,7 +34,9 @@ function segment(axis,x){
 }
 function buildBlock(m){
  if(mesh){
-   scene.remove(mesh,wire,plane,ring)
+   scene.remove(mesh,wire,plane,ring,particles.inst)
+   particles.inst.geometry.dispose();particles.inst.material.dispose();particles.inst.dispose()
+   textureMaterial.dispose();mesh.material=surfaceMap
    for (const o of [mesh,wire,plane,ring])o.material.dispose()
    for (const o of [mesh,plane,ring])o.geometry.dispose()
  }
@@ -52,15 +59,38 @@ function buildBlock(m){
  material.onBeforeCompile=shader=>{
    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453); if(diffuseColor.r>diffuseColor.b*1.6)diffuseColor.rgb*=0.88+0.21*grain;')
  }
- mesh=new T.Mesh(geo,material)
+ surfaceMap=material
+ textureMaterial=new T.MeshStandardMaterial({map:m.scan.tex,roughness:1,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})
+ mesh=new T.Mesh(geo,[material,textureMaterial])
+ topGroups=geo.groups[2];topGroups.materialIndex=1
+ for(const group of geo.groups)if(group!==topGroups)group.materialIndex=0
+ material.clippingPlanes=[section];textureMaterial.clippingPlanes=[section]
+ base=new Float32Array(pos.count*3);sideRGB=new Float32Array(pos.count*3)
+ const vertexColor=new T.Color()
+ for(let j=0;j<pos.count;j++){
+   const [a,b,c,k]=rest(m,coords[j*3],coords[j*3+2],coords[j*3+1])
+   base.set([a,b,c],3*j)
+   const f=m.scan.wall
+   vertexColor.setRGB(f[k+1]/255,f[k+2]/255,f[k+3]/255,T.SRGBColorSpace)
+   vertexColor.toArray(sideRGB,j*3)
+   geo.attributes.uv.setXY(j,(a+128)/256,(c+128)/256)
+ }
+ particles=materialPoints(m);scene.add(particles.inst)
+ put('scanNote','本段空载顶部深度覆盖 '+(100*m.scan.depth_fraction).toFixed(1)+'%，直接取色 '+(100*m.scan.color_fraction).toFixed(1)+'%，侧面取色约 '+(100*m.scan.wall_fraction).toFixed(1)+'%。')
+
  wire=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x173737,wireframe:true,transparent:true,opacity:.13}))
- plane=new T.Mesh(new T.BoxGeometry(w+6,2,d+6),new T.MeshStandardMaterial({color:0x496065}));plane.position.set(ox,-h-1,oy)
+ plane=new T.Mesh(new T.BoxGeometry(w+18,2,d+34),new T.MeshStandardMaterial({color:0x496065}));plane.position.set(ox,-h-1,oy)
  ring=new T.LineLoop(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(176*3),3)),new T.LineBasicMaterial({color:0x073e45}))
- ring.frustumCulled=false
+ ring.frustumCulled=false;ring.material.clippingPlanes=[section];wire.material.clippingPlanes=[section]
  scene.add(mesh,wire,plane,ring);grid.position.y=-h-2.2
- part=[];uv=[]
+ part=[];uv=[];const shared=new Map()
  for(let i=0;i<pos.count;i++){
     const x=coords[i*3],y=coords[i*3+2],z=coords[i*3+1]
+    if(Math.abs(z)<.001&&(Math.abs(x-X[0])<.001||Math.abs(x-X.at(-1))<.001||Math.abs(y-Y[0])<.001||Math.abs(y-Y.at(-1))<.001)){
+       const tag=x+','+y
+       if(!shared.has(tag))shared.set(tag,[])
+       shared.get(tag).push(i)
+    }
     const [ix,fx]=segment(X,x),[iy,fy]=segment(Y,y),[iz,fz]=segment(Z,z)
     const weights=[]
     for(let o=0;o<8;o++){
@@ -73,11 +103,26 @@ function buildBlock(m){
     const edge=Math.max(Math.abs(x),Math.abs(y))
     part.push(Math.abs(z)<.001&&edge<=44.001?(Math.round((y+44)/2)*45+Math.round((x+44)/2)):-1)
  }
- put('geometry',w+' × '+d+' × '+h.toFixed(0)+' mm · 贴片 88 × 88 mm')
+ seam=[...shared.values()].filter(ids=>ids.length>1)
+ put('geometry','参考网格 '+w+' × '+d+' × '+h.toFixed(0)+' mm · 贴片 88 × 88 mm')
  put('mpmLabel',m.particles.toLocaleString()+' 个物质点 · 侧面自由')
 }
 function deform(pred,obs){
  const method=mode==='phys'?'phys':'net',samples=block[method].samples,offset=n*skinCount*3
+ const photo=['photo','slice','coverage'].includes(appearance)&&mode!=='diff'
+ const slicing=appearance==='slice', pointsOnly=appearance==='cloud'
+ const cut=slicing?Number($('cut').value):-200
+ section.constant=slicing?cut:1000
+ put('cutValue',cut+' mm')
+ mesh.visible=!pointsOnly;plane.visible=!slicing
+ topGroups.materialIndex=photo?1:0
+ textureMaterial.map=appearance==='coverage'?block.scan.coverage:block.scan.tex
+ particles.inst.visible=slicing||pointsOnly
+ ring.visible=!pointsOnly&&!photo
+ if(particles.inst.visible){
+   const {peak,count}=particles.update(n,method,cut,slicing?cut+11:Infinity)
+   put('mpmLabel',count.toLocaleString()+' / '+block.particles.toLocaleString()+' 点 · 最大压缩 '+(100*peak).toFixed(1)+'%')
+ }else put('mpmLabel',block.particles.toLocaleString()+' 个物质点 · 侧面自由')
  let outerDrop=0,bulge=0
  const displacement=i=>mode==='phys'?row.mode[i]*row.sim[n]:pred[i]/100
  for(let j=0;j<pos.count;j++){
@@ -91,7 +136,11 @@ function deform(pred,obs){
    if(Math.abs(x-block.x.at(-1))<.001)bulge=Math.max(bulge,dx)
    if(Math.abs(y-block.y[0])<.001)bulge=Math.max(bulge,-dy)
    if(Math.abs(y-block.y.at(-1))<.001)bulge=Math.max(bulge,dy)
-   pos.setXYZ(j,x+dx,z+dz,y+dy)
+   pos.setXYZ(j,base[3*j]+dx,base[3*j+1]+dz,base[3*j+2]+dy)
+   if(photo){
+      colors.setXYZ(j,sideRGB[3*j],sideRGB[3*j+1],sideRGB[3*j+2])
+      continue
+   }
    let c=foam
    if(inside)c=mode==='diff'?(obs[i]===-32768?maskColor:color(Math.abs(obs[i]-pred[i])/100,6)):color(-dz)
    let tint=inside?1:.94+.08*z/60
@@ -102,10 +151,17 @@ function deform(pred,obs){
  const line=ring.geometry.attributes.position
  for(let i=0;i<176;i++){
     let t=i%44,x=i<44?t:i<88?44:i<132?44-t:0,y=i<44?0:i<88?t:i<132?44:44-t
-    line.setXYZ(i,x*2-44,.26-displacement(y*45+x),y*2-44)
+    line.setXYZ(i,x*2-44,height(block,x*2-44,y*2-44)+.26-displacement(y*45+x),y*2-44)
  }
  line.needsUpdate=true
  colors.needsUpdate=pos.needsUpdate=true;geo.computeVertexNormals()
+ const normals=geo.attributes.normal,avg=new T.Vector3(),v=new T.Vector3()
+ for(const ids of seam){
+   avg.set(0,0,0)
+   for(const i of ids)avg.add(v.fromBufferAttribute(normals,i))
+   avg.normalize()
+   for(const i of ids)normals.setXYZ(i,avg.x,avg.y,avg.z)
+ }
 }
 const palette=['#95d8d0','#27a99d','#e6d37e','#fc874f','#cc4d38'].map(c=>new T.Color(c))
 const lut=Array.from({length:401},(_,i)=>{let k=Math.min(3,Math.floor(i/100));return palette[k].clone().lerp(palette[k+1],i/100-k)})
@@ -117,22 +173,33 @@ const dots=new T.Points(points,new T.PointsMaterial({color:0xffffff,size:.85,tra
 const maskColor=new T.Color('#788786'),foam=new T.Color('#e3c794'),mat=new T.Matrix4()
 function surface(pred,obs,ctrl){
  deform(pred,obs)
- anchors.visible=$('nodes').checked&&mode!=='phys';anchors.count=ctrl.length
+ anchors.visible=$('nodes').checked&&mode!=='phys'&&appearance!=='cloud';anchors.count=ctrl.length
  for(let j=0;j<ctrl.length;j++){
    const x=(j%row.n+.5)*90/row.n-45,z=(Math.floor(j/row.n)+.5)*90/row.n-45
-   anchors.setMatrixAt(j,mat.makeTranslation(x,.55-ctrl[j]/100,z))
+   anchors.setMatrixAt(j,mat.makeTranslation(x,height(block,x,z)+.65-ctrl[j]/100,z))
  }
  anchors.instanceMatrix.needsUpdate=true
  let count=0,ctx=$('observed').getContext('2d')
  for(let j=0;j<2025;j++){
    let d=obs[j]/100,valid=obs[j]!==-32768
-   if(valid)xyz.setXYZ(count++,j%45*2-44,.35-d,Math.floor(j/45)*2-44)
+   if(valid)xyz.setXYZ(count++,j%45*2-44,.35+height(block,j%45*2-44,Math.floor(j/45)*2-44)-d,Math.floor(j/45)*2-44)
    ctx.fillStyle=valid?'#'+color(d).getHexString():'#d7dddb'
    ctx.fillRect(j%45,Math.floor(j/45),1,1)
  }
- xyz.needsUpdate=true;points.setDrawRange(0,count);dots.visible=$('dots').checked;wire.visible=$('wire').checked
+ xyz.needsUpdate=true;points.setDrawRange(0,count);dots.visible=$('dots').checked;wire.visible=$('wire').checked&&appearance!=='cloud'
  render()
 }
+anchors.material.clippingPlanes=[section];dots.material.clippingPlanes=[section]
+function chooseAppearance(next){
+ appearance=next
+ for(const b of $('shellmode').children)b.classList.toggle('on',b.id===next)
+ $('slicer').hidden=next!=='slice'
+ $('outer').disabled=next!=='heat'
+ if(mode==='diff'&&next!=='heat')$('net').click()
+ draw()
+}
+for (const button of $('shellmode').children)button.onclick=()=>chooseAppearance(button.id)
+$('cut').oninput=draw
 const video=$('video'),slider=$('seek'),plot=$('chart')
 function chart(){
  const W=plot.width=plot.clientWidth*2,H=plot.height=plot.clientHeight*2,c=plot.getContext('2d'),max=Math.max(22,...row.force,...row.reaction)+1
@@ -154,6 +221,12 @@ function draw(){
  put('source',({net:'SENSOR  /  '+row.n+' × '+row.n+'　触觉重建',phys:'FOAM  /  A1　等效模型',diff:'ERROR  /  可见单元'})[mode])
  put('sceneNote',mode==='phys'?'接触区下陷 '+row.sim[n].toFixed(2)+' mm · 已知压头位置':mode==='diff'?'灰色区域未参与评估':'贴片内为预测 · 外围为 MPM 外推')
  put('scaleName',mode==='diff'?'绝对误差 · mm':'下陷量 · mm');put('mid',mode==='diff'?3:10);put('max',mode==='diff'?'6+':'20+')
+ const vol=['cloud','slice'].includes(appearance)
+ $('legend').hidden=appearance!=='heat'&&!vol
+ document.querySelector('.scale').style.background=vol?'linear-gradient(90deg,#2466af,#48c8bd,#f8d560,#ff7744,#d93228)':''
+ if(vol){put('scaleName','体积压缩 · %');put('mid',30);put('max','60+');put('sceneNote',appearance==='slice'?'11 mm 厚剖层 · 滑动剖面查看内部':'TL-MPM · 颜色表示体积变化，滑动时间轴观察压缩')}
+ if(appearance==='photo')put('sceneNote','四视角 RGB-D · 空载纹理随网格形变')
+ if(appearance==='coverage')put('sceneNote','白色为本段实拍 · 黑色为补全')
  put('clock',(row.time[n]-row.time[0]).toFixed(1)+' / '+(row.time.at(-1)-row.time[0]).toFixed(1)+' s')
  put('frame','帧 '+row.ids[n]+' · 反力 '+row.reaction[n].toFixed(2)+' N')
  row.adc[n].forEach((v,i)=>{const el=$('adc').children[i],q=Math.min(1,Math.max(0,v/340));el.textContent=Math.round(v);el.style.background='hsl(170 47% '+(94-65*q)+'%)';el.style.color=q>.6?'white':'#183931'})
@@ -176,30 +249,35 @@ $('play').onclick=()=>{if(!raw)return;if(playing)return stop();playing=true;put(
 slider.oninput=()=>{stop();n=+slider.value;draw()}
 plot.onclick=e=>{slider.value=Math.round(e.offsetX/plot.clientWidth*(row.ids.length-1));slider.oninput()}
 $('cam').onchange=setCam
-for(const key of ['net','phys','diff'])$(key).onclick=()=>{$(mode).classList.remove('on');mode=key;$(key).classList.add('on');$('nodes').disabled=mode==='phys';draw()}
+for(const key of ['net','phys','diff'])$(key).onclick=()=>{$(mode).classList.remove('on');mode=key;if(key==='diff')chooseAppearance('heat');$(key).classList.add('on');$('nodes').disabled=mode==='phys';draw()}
 for(const k of ['dots','wire','nodes','outer'])$(k).onchange=draw
 async function get(path,bin=false){
  let r=await fetch(path);if(!r.ok)throw Error(path);return bin?r.arrayBuffer():r.json()
 }
 function fail(e){put('error','回放载入失败 · '+e.message)}
 async function start(){
- const [{clips,metrics},volumes]=await Promise.all([get('data.json'),get('volume.json')])
+ const [{clips,metrics},volumes,scans]=await Promise.all([get('data.json'),get('volume.json'),get('scans.json')])
  $('adc').innerHTML='<span></span>'.repeat(16)
  $('scores').innerHTML=Object.entries(metrics.runs).map(([k,m])=>'<tr class="'+(+k===metrics.chosen?'active':'')+'"><td>'+k*k+(+k===metrics.chosen?' ✓':'')+'</td><td>'+m.val.dent.toFixed(2)+'</td><td>'+m.test.mae.toFixed(2)+'</td><td>'+m.test.dent.toFixed(2)+'</td></tr>').join('')
  async function change(){
     stop();const token=++version;raw=null
     const c=clips[+$('sample').value],buf=await get(c.binary,true)
     const vm=volumes[c.name]
-    await Promise.all(['net','phys'].map(async k=>{if(!vm[k].samples)vm[k].samples=new Int16Array(await get(vm[k].file,true))}))
+    vm.frames=c.ids.length
+    await Promise.all([prepareScan(vm,c.name,scans[c.name],get),...['net','phys'].map(async k=>{
+      if(!vm[k].samples)vm[k].samples=new Int16Array(await get(vm[k].file,true))
+      if(!vm[k].gridData)vm[k].gridData=new Int16Array(await get(vm[k].grid,true))
+    })])
     if(token!==version)return
     row=c;raw=new Int16Array(buf);n=row.force.indexOf(Math.max(...row.force));slider.max=row.ids.length-1
     if(raw.length!==row.ids.length*(4050+row.n*row.n))throw Error('数据长度异常')
     $('cam').innerHTML=row.files.map((o,i)=>'<option value="'+i+'">视角 '+(i+1)+' · '+o.camera.slice(-4)+'</option>').join('')
+    $('cut').value=Math.max(-70,Math.min(70,Math.round(row.xy[1]-5)))
     const m=row.material
     put('matname','海绵 '+row.name[0]+' · A1 压头')
     $('fit').innerHTML='<table>'+[['空间扩散长度 ℓ',m.length.toFixed(1)+' mm'],['平衡刚度密度 k₀',(1000*m.k[0]).toFixed(3)+' mN/mm³'],['松弛刚度密度 kᵥ',(1000*m.k[2]).toFixed(3)+' mN/mm³'],['时间常数 τ',m.tau.toFixed(2)+' s']].map(a=>'<tr><td>'+a[0]+'</td><td>'+a[1]+'</td></tr>').join('')+'</table>'
     put('detail',row.name+' · 当前片段凹陷 MAE '+row.dent.toFixed(2)+' mm。材料空间项来自 '+m.shape_sessions.length+' 组训练记录，时间项来自 '+m.training.length+' 组连续数据。控制点和侧壁内部位移没有独立真值。')
-    buildBlock(vm);setCam();draw();$('reset').click()
+    buildBlock(vm);setCam();chooseAppearance(appearance);$('reset').click()
  }
  $('sample').onchange=()=>change().catch(fail)
  await change()
