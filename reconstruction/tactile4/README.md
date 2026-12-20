@@ -99,3 +99,9 @@ All frame joins use the capture index. Clip MP4 time is an encoding index at 6 f
 python -m unittest -q
 (cd transfer && python -m unittest -q)
 ```
+
+### Continuous depth and live clip updates
+
+After rig_media.py, run `python continuous.py "$CAMPAIGN" "$MAPS" "$VIEWER/campaign"` to append measured clip surfaces. Only sessions with accepted calibration, reference and map supervision are eligible. All four indexed streams must be present within 40 ms of the tactile sample. At each visible cell require two agreeing views. Overlaps with the original keyframes must reproduce the same quantized measurements and mask. The additional clip labels are only used for display. The benchmark still uses the original stratified keyframes.
+
+The optional refresh_clips.py helper polls the Mac relay receipts during an active download. It expects the analysis-clip directory and runs/controls-v3/site in the supplied destination workspace. It exports previews on the CPU, copies only derived files to the loopback viewer, and rebuilds the control comparison when all 62 sample packs arrive. The progress monitor supports --while-active for the lifetime of the local OAuth process. Reload the viewer to load newly published clips and weights.

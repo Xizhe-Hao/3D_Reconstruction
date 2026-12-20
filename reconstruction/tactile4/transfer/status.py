@@ -3,6 +3,7 @@
 import argparse
 import ast
 import csv
+import fcntl
 import json
 import os
 import subprocess
@@ -45,6 +46,17 @@ def progress(inventory, rows, files, verified):
         "samples": count("samples"),
         "groups": len(rows),
     }
+
+
+def renewing(path):
+    if not path.is_file():
+        return False
+    with path.open("r") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
 
 
 def snapshot(a):
@@ -97,11 +109,16 @@ if __name__ == "__main__":
     ap.add_argument("host")
     ap.add_argument("root")
     ap.add_argument("--minutes", type=int, default=0)
+    ap.add_argument("--while-active", action="store_true")
     a = ap.parse_args()
-    for i in range(a.minutes + 1):
-        if i:
-            time.sleep(60)
+    until = time.monotonic() + 60 * a.minutes
+    while True:
         try:
             snapshot(a)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(type(exc).__name__, flush=True)
+        if time.monotonic() >= until and not (
+            a.while_active and renewing(a.logs / ".oauth-run.lock")
+        ):
+            break
+        time.sleep(60)

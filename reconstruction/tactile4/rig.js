@@ -189,7 +189,12 @@ function toggle(){
 async function loadRun(name){
   stop()
   let id=++session
-  const [row,bin]=await Promise.all([get(name+'.json'),get(name+'.bin',true)])
+  const observed=media.observed?.[name]
+  const [row,bin,obs]=await Promise.all([get(name+'.json'),get(name+'.bin',true),observed?get(observed.file,true):null])
+  if(observed){
+    if(obs.byteLength!==observed.ids.length*2025*2)throw Error('实测片段长度不符')
+    observed.ids.forEach((frame,k)=>{row.maps[frame]=new Int16Array(obs,k*4050,2025)})
+  }
   if(id!==session)return
   if(bin.byteLength!==row.ids.length*128)throw Error('控制点数据长度不符')
   data=row;coeff=new Int16Array(bin)
@@ -210,7 +215,7 @@ async function loadRun(name){
     b.onclick=()=>{$('range').value=clip.includes(i)?'clip':'keys';choose(i)}
     $('keys').append(b)
   }
-  txt('status',data.ids.length+' 帧 · '+clip.length+' 帧实拍视频')
+  txt('status',data.ids.length+' 帧 · '+clip.length+' 帧视频 · '+Object.keys(row.maps).length+' 帧实测面')
   $('range').value=clip.length?'clip':'all'
   let candidates=clip.length?clip:keyframes.length?keyframes:data.ids.map((_,i)=>i)
   let measured=candidates.filter(i=>data.maps[data.ids[i]])
