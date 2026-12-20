@@ -63,6 +63,12 @@ def run(name):
             time.sleep(30)
         if time.monotonic() - start > 240:
             return 41
+    if Path(".depth-mode").is_file():
+        if name != "loose":
+            return 0
+        from depth_job import start_depth
+
+        return start_depth(name, token)
     done = {
         json.loads(line)["name"]
         for line in Path("receipts.jsonl").read_text().splitlines()

@@ -58,3 +58,16 @@ class TestReceiptRefresh(unittest.TestCase):
                 self.assertTrue(renewing(path))
             self.assertFalse(active(path))
             self.assertFalse(renewing(path))
+
+
+class TestTiles(unittest.TestCase):
+    def test_depth_preview_masks_missing_pixels(self):
+        from clip_tiles import preview
+
+        img = np.zeros((216, 384), np.uint16)
+        img[0, 1] = 1500
+        result = preview(img)
+        self.assertEqual(result[0, 0].tolist(), [0, 0, 0])
+        self.assertTrue(result[0, 1].any())
+        with self.assertRaises(ValueError):
+            preview(img.astype("uint8"))

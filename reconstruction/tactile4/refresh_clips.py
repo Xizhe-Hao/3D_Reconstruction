@@ -63,7 +63,7 @@ nice -n 15 python3 analysis-clip/continuous.py "$d" derived/maps {run}
         timeout=30,
         text=True,
     )
-    names = ls.splitlines()
+    names = [name for name in ls.splitlines() if name != "tiles"]
     if not {"media.json", "index.json", "kernel.bin"} <= set(names):
         raise ValueError("Incomplete export")
     for name in sorted(names, key=lambda s: s in ("index.json", "media.json")):
@@ -86,7 +86,17 @@ nice -n 15 python3 analysis-clip/continuous.py "$d" derived/maps {run}
         if not tmp.stat().st_size:
             raise ValueError("Empty file")
         if name.endswith(".json"):
-            json.loads(tmp.read_text())
+            meta = json.loads(tmp.read_text())
+            if name == "media.json" and (dest / "tiles").is_dir():
+                for key, cams in meta["sessions"].items():
+                    for serial, cam in cams.items():
+                        prefix = f"{key}-{serial}-"
+                        cam["clipDepth"] = {
+                            p.stem[len(prefix) :]: "tiles/" + p.name
+                            for p in (dest / "tiles").glob(prefix + "*.jpg")
+                            if p.stem[len(prefix) :].isdigit()
+                        }
+                tmp.write_text(json.dumps(meta))
         tmp.replace(file)
 
 

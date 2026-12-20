@@ -109,7 +109,7 @@ function sync(){
   for(let {serial,video,image,blank,label,rec} of tiles){
     const id=data.ids[index],mode=$('mode').value
     const j=mode==='depth'?-1:rec.clip?.ids.indexOf(id)??-1
-    const color=mode!=='depth'&&rec.color?.[id],dep=mode!=='color'&&rec.depth?.[id]
+    const color=mode!=='depth'&&rec.color?.[id],dep=mode!=='color'&&(rec.depth?.[id]||rec.clipDepth?.[id])
     const file=color||dep
     video.hidden=j<0;image.hidden=j>=0||!file;blank.hidden=j>=0||!!file
     let title='D405 · '+serial.slice(-4)
@@ -218,7 +218,8 @@ async function loadRun(name){
   txt('status',data.ids.length+' 帧 · '+clip.length+' 帧视频 · '+Object.keys(row.maps).length+' 帧实测面')
   $('range').value=clip.length?'clip':'all'
   let candidates=clip.length?clip:keyframes.length?keyframes:data.ids.map((_,i)=>i)
-  let measured=candidates.filter(i=>data.maps[data.ids[i]])
+  let measured=candidates.filter(i=>data.maps[data.ids[i]]&&keyframes.includes(i))
+  if(!measured.length)measured=candidates.filter(i=>data.maps[data.ids[i]])
   if(measured.length)candidates=measured
   choose(candidates.reduce((a,b)=>data.force[b]>data.force[a]?b:a))
 }
@@ -271,6 +272,13 @@ async function progress(){
     txt('total','全量约 '+fraction)
     txt('amount','AFS '+(r.bytes/2**30).toFixed(2)+' / 约 '+(r.estimate/2**30).toFixed(1)+' GiB')
     txt('verified','vePFS 已校验 · 原始 '+r.complete+'/'+r.groups+' 组 · 信号 '+r.signals+' 组 · 四路关键帧 '+r.samples+' 组。总量按帧数估算，子集单列。')
+    if(r.depth){
+      const d=r.depth,percent=(100*d.frames/d.expected).toFixed(2)
+      txt('total','全帧深度 '+percent+'%')
+      txt('amount','AFS 已核验 '+d.frames.toLocaleString()+' / '+d.expected.toLocaleString()+' 张深度图')
+      txt('verified','四台相机按实录帧数合计，含复用原包。完整深度 AFS '+d.packed+' 组，vePFS '+d.received+' / '+r.groups+' 组。信号 '+r.signals+' 组，关键帧 '+r.samples+' 组，单独统计。')
+      $('download').querySelector('h2').textContent='训练数据'
+    }
     $('download').hidden=false
   }catch{if(!$('download').hidden)txt('stamp','旧快照')}
 }
