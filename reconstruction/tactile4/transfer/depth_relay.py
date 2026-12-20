@@ -23,11 +23,22 @@ def manifests(path):
     return names
 
 
+def deliver(relay, name, failures):
+    if not Path(".receiver-hostname").is_file():
+        return relay.relay(name)
+    from fast_relay import transfer
+
+    source = "rsi-5090" if failures % 3 == 2 else "a800-1"
+    return transfer(relay, name, source)
+
+
 def main(folder):
     os.umask(0o077)
     os.chdir(folder)
     sys.path.insert(0, str(folder))
     import relay
+
+    failures = 0
 
     valid = {
         s.replace("sessions/", "depth/")
@@ -55,7 +66,8 @@ def main(folder):
                     if not re.fullmatch(r"depth/[A-Za-z0-9_-]+\.zip", k):
                         raise ValueError()
                     print(time.strftime("%F %T"), "relay", k, flush=True)
-                    relay.relay(k)
+                    deliver(relay, k, failures)
+                    failures = 0
                     print(time.strftime("%F %T"), "verified", k, flush=True)
                 if not ready or not pending(ready, done, valid):
                     with open(".oauth-run.lock", "r") as broker:
@@ -66,6 +78,7 @@ def main(folder):
                         else:
                             return
             except Exception as exc:  # noqa: BLE001 - exclude signed request data
+                failures += 1
                 print(time.strftime("%F %T"), "retry", type(exc).__name__, flush=True)
             time.sleep(45)
 
