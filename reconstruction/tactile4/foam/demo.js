@@ -22,6 +22,7 @@ new ResizeObserver(()=>{gl.setSize(stage.clientWidth,stage.clientHeight);cam.asp
 scene.add(new T.HemisphereLight(0xfffbf4,0xacc6ce,1.65))
 const sun=new T.DirectionalLight(0xfffff5,2.0);sun.position.set(-80,155,65);scene.add(sun)
 const grid=new T.GridHelper(740,74,0x43696e,0x365055);grid.position.y=-40.2;scene.add(grid)
+let outlines=[]
 let seam=[]
 let appearance='photo',particles,base,surfaceMap,sideRGB,textureMaterial,topGroups
 const section=new T.Plane(new T.Vector3(0,0,-1),0)
@@ -34,6 +35,8 @@ function segment(axis,x){
 }
 function buildBlock(m){
  if(mesh){
+   for(const obj of outlines){scene.remove(obj);obj.material.dispose();obj.geometry.dispose()}
+   outlines=[]
    scene.remove(mesh,wire,plane,ring,particles.inst)
    particles.inst.geometry.dispose();particles.inst.material.dispose();particles.inst.dispose()
    textureMaterial.dispose();mesh.material=surfaceMap
@@ -75,6 +78,17 @@ function buildBlock(m){
    vertexColor.toArray(sideRGB,j*3)
    geo.attributes.uv.setXY(j,(a+128)/256,(c+128)/256)
  }
+ for(const layer of [0,-h*.45]){
+   const path=[]
+   for(let i=0;i<=360;i++){
+     const th=i*Math.PI/180,cs=Math.cos(th),sn=Math.sin(th)
+     const r=1/Math.max(cs/(cs<0?X[0]:X.at(-1)),sn/(sn<0?Y[0]:Y.at(-1)))
+     const [x,z,y]=rest(m,r*cs,r*sn,layer)
+     path.push(new T.Vector3(x,z+.18,y))
+   }
+   const line=new T.Line(new T.BufferGeometry().setFromPoints(path),new T.LineDashedMaterial({color:0xd1fffb,transparent:true,opacity:layer===0?.9:.65,dashSize:2.1,gapSize:1.4,clippingPlanes:[section]}))
+   line.computeLineDistances();line.renderOrder=4;scene.add(line);outlines.push(line)
+ }
  particles=materialPoints(m);scene.add(particles.inst)
  put('scanNote','本段空载顶部深度覆盖 '+(100*m.scan.depth_fraction).toFixed(1)+'%，直接取色 '+(100*m.scan.color_fraction).toFixed(1)+'%，侧面取色约 '+(100*m.scan.wall_fraction).toFixed(1)+'%。')
 
@@ -107,6 +121,20 @@ function buildBlock(m){
  put('geometry','参考网格 '+w+' × '+d+' × '+h.toFixed(0)+' mm · 贴片 88 × 88 mm')
  put('mpmLabel',m.particles.toLocaleString()+' 个物质点 · 侧面自由')
 }
+function tracked(x,y) {
+ const field=block[mode==='phys'?'phys':'net'].gridData
+ const nx=block.x.length,ny=block.y.length,nz=block.z.length
+ const [i,p]=segment(block.x,x), [j,q]=segment(block.y,y)
+ let dx=0,dy=0
+ for(let k=0;k<4;k++){
+   const a=k&1,b=(k>>1)&1
+   const ix=3*((n*nz+nz-1)*ny*nx+(j+b)*nx+i+a)
+   const w=(a?p:1-p)*(b?q:1-q)
+   dx+=w*field[ix]*.01;dy+=w*field[ix+1]*.01
+ }
+ return [x+dx,y+dy]
+}
+function reaction(){return mode==='phys'?row.combined:row.reaction}
 function deform(pred,obs){
  const method=mode==='phys'?'phys':'net',samples=block[method].samples,offset=n*skinCount*3
  const photo=['photo','slice','coverage'].includes(appearance)&&mode!=='diff'
@@ -114,6 +142,7 @@ function deform(pred,obs){
  const cut=slicing?Number($('cut').value):-200
  section.constant=slicing?cut:1000
  put('cutValue',cut+' mm')
+ for(const o of outlines)o.visible=$('restOutline').checked&&!pointsOnly
  mesh.visible=!pointsOnly;plane.visible=!slicing
  topGroups.materialIndex=photo?1:0
  textureMaterial.map=appearance==='coverage'?block.scan.coverage:block.scan.tex
@@ -123,19 +152,19 @@ function deform(pred,obs){
    const {peak,count}=particles.update(n,method,cut,slicing?cut+11:Infinity)
    put('mpmLabel',count.toLocaleString()+' / '+block.particles.toLocaleString()+' 点 · 最大压缩 '+(100*peak).toFixed(1)+'%')
  }else put('mpmLabel',block.particles.toLocaleString()+' 个物质点 · 侧面自由')
- let outerDrop=0,bulge=0
- const displacement=i=>mode==='phys'?row.mode[i]*row.sim[n]:pred[i]/100
+ let outerDrop=0,bulge=0,inward=0
+ const displacement=i=>pred[i]/100+(mode==='phys'?row.shift[n]:0)
  for(let j=0;j<pos.count;j++){
    const x=coords[3*j],z=coords[3*j+1],y=coords[3*j+2],i=part[j]
    let dx=0,dy=0,dz=0
    for(const [k,w] of uv[j]){dx+=samples[offset+k]*w*.01;dy+=samples[offset+k+1]*w*.01;dz+=samples[offset+k+2]*w*.01}
    const inside=i>=0
-   if(inside){dx=dy=0;dz=-displacement(i)}
+   if(inside)dz=-displacement(i)
    if(!inside && Math.abs(z)<.001 && Math.max(Math.abs(x),Math.abs(y))>=48)outerDrop=Math.max(outerDrop,-dz)
-   if(Math.abs(x-block.x[0])<.001)bulge=Math.max(bulge,-dx)
-   if(Math.abs(x-block.x.at(-1))<.001)bulge=Math.max(bulge,dx)
-   if(Math.abs(y-block.y[0])<.001)bulge=Math.max(bulge,-dy)
-   if(Math.abs(y-block.y.at(-1))<.001)bulge=Math.max(bulge,dy)
+   if(Math.abs(x-block.x[0])<.001){bulge=Math.max(bulge,-dx);inward=Math.max(inward,dx)}
+   if(Math.abs(x-block.x.at(-1))<.001){bulge=Math.max(bulge,dx);inward=Math.max(inward,-dx)}
+   if(Math.abs(y-block.y[0])<.001){bulge=Math.max(bulge,-dy);inward=Math.max(inward,dy)}
+   if(Math.abs(y-block.y.at(-1))<.001){bulge=Math.max(bulge,dy);inward=Math.max(inward,-dy)}
    pos.setXYZ(j,base[3*j]+dx,base[3*j+1]+dz,base[3*j+2]+dy)
    if(photo){
       colors.setXYZ(j,sideRGB[3*j],sideRGB[3*j+1],sideRGB[3*j+2])
@@ -147,11 +176,11 @@ function deform(pred,obs){
    if(!inside&&$('outer').checked)c=color(-dz,mode==='diff'?6:20)
    colors.setXYZ(j,c.r*tint,c.g*tint,c.b*tint)
  }
- put('motion','外围最大下陷 '+outerDrop.toFixed(2)+' mm　侧壁最大外扩 '+bulge.toFixed(2)+' mm')
+ put('motion','外围最大下陷 '+outerDrop.toFixed(2)+' mm　内收 '+inward.toFixed(2)+' mm　外扩 '+bulge.toFixed(2)+' mm')
  const line=ring.geometry.attributes.position
  for(let i=0;i<176;i++){
     let t=i%44,x=i<44?t:i<88?44:i<132?44-t:0,y=i<44?0:i<88?t:i<132?44:44-t
-    line.setXYZ(i,x*2-44,height(block,x*2-44,y*2-44)+.26-displacement(y*45+x),y*2-44)
+    const [a,b]=tracked(x*2-44,y*2-44);line.setXYZ(i,a,height(block,x*2-44,y*2-44)+.26-displacement(y*45+x),b)
  }
  line.needsUpdate=true
  colors.needsUpdate=pos.needsUpdate=true;geo.computeVertexNormals()
@@ -176,7 +205,7 @@ function surface(pred,obs,ctrl){
  anchors.visible=$('nodes').checked&&mode!=='phys'&&appearance!=='cloud';anchors.count=ctrl.length
  for(let j=0;j<ctrl.length;j++){
    const x=(j%row.n+.5)*90/row.n-45,z=(Math.floor(j/row.n)+.5)*90/row.n-45
-   anchors.setMatrixAt(j,mat.makeTranslation(x,height(block,x,z)+.65-ctrl[j]/100,z))
+   const [a,b]=tracked(x,z);anchors.setMatrixAt(j,mat.makeTranslation(a,height(block,x,z)+.65-ctrl[j]/100,b))
  }
  anchors.instanceMatrix.needsUpdate=true
  let count=0,ctx=$('observed').getContext('2d')
@@ -202,10 +231,10 @@ for (const button of $('shellmode').children)button.onclick=()=>chooseAppearance
 $('cut').oninput=draw
 const video=$('video'),slider=$('seek'),plot=$('chart')
 function chart(){
- const W=plot.width=plot.clientWidth*2,H=plot.height=plot.clientHeight*2,c=plot.getContext('2d'),max=Math.max(22,...row.force,...row.reaction)+1
+ const W=plot.width=plot.clientWidth*2,H=plot.height=plot.clientHeight*2,c=plot.getContext('2d'),max=Math.max(22,...row.force,...reaction())+1
  const X=i=>i*(W-6)/(row.ids.length-1)+3,Y=v=>H-16-(v+2)*(H-28)/(max+2)
  for(let k=0;k<max;k+=10){c.strokeStyle='#dce6e2';c.beginPath();c.moveTo(0,Y(k));c.lineTo(W,Y(k));c.stroke()}
- for(const [a,col] of [[row.reaction,'#d2763a'],[row.force,'#08776c']]){
+ for(const [a,col] of [[reaction(),'#d2763a'],[row.force,'#08776c']]){
    c.strokeStyle=col;c.lineWidth=3;c.beginPath();a.forEach((v,i)=>c.lineTo(X(i),Y(v)));c.stroke()
  }
  c.strokeStyle='#193033';c.lineWidth=2;c.beginPath();c.moveTo(X(n),0);c.lineTo(X(n),H);c.stroke()
@@ -217,18 +246,18 @@ function draw(){
  surface(a,b,raw.subarray(i+4050,i+width))
  const set=(k,v,u)=>$(k).innerHTML=v+' <i>'+u+'</i>'
  set('force',row.force[n].toFixed(2),'N');set('peak',(Math.max(...a)/100).toFixed(2),'mm')
- set('mae',row.mae[n].toFixed(2),'mm');set('cover',(100*row.visible[n]).toFixed(1),'%')
- put('source',({net:'SENSOR  /  '+row.n+' × '+row.n+'　触觉重建',phys:'FOAM  /  A1　等效模型',diff:'ERROR  /  可见单元'})[mode])
- put('sceneNote',mode==='phys'?'接触区下陷 '+row.sim[n].toFixed(2)+' mm · 已知压头位置':mode==='diff'?'灰色区域未参与评估':'贴片内为预测 · 外围为 MPM 外推')
+ set('mae',(mode==='phys'?row.combinedMae:row.mae)[n].toFixed(2),'mm');set('cover',(100*row.visible[n]).toFixed(1),'%')
+ put('source',({net:'SENSOR  /  '+row.n+' × '+row.n+'　触觉重建',phys:'COUPLED  /  触觉 + 实测力',diff:'ERROR  /  可见单元'})[mode])
+ put('sceneNote',mode==='phys'?'法向修正 '+row.shift[n].toFixed(2)+' mm':mode==='diff'?'灰色区域未参与评估':'贴片内为预测 · 外围为 MPM 外推')
  put('scaleName',mode==='diff'?'绝对误差 · mm':'下陷量 · mm');put('mid',mode==='diff'?3:10);put('max',mode==='diff'?'6+':'20+')
  const vol=['cloud','slice'].includes(appearance)
  $('legend').hidden=appearance!=='heat'&&!vol
  document.querySelector('.scale').style.background=vol?'linear-gradient(90deg,#2466af,#48c8bd,#f8d560,#ff7744,#d93228)':''
  if(vol){put('scaleName','体积压缩 · %');put('mid',30);put('max','60+');put('sceneNote',appearance==='slice'?'11 mm 厚剖层 · 滑动剖面查看内部':'TL-MPM · 颜色表示体积变化，滑动时间轴观察压缩')}
- if(appearance==='photo')put('sceneNote','四视角 RGB-D · 空载纹理随网格形变')
+ if(appearance==='photo'&&mode!=='phys')put('sceneNote','四视角 RGB-D · 空载纹理随网格形变')
  if(appearance==='coverage')put('sceneNote','白色为本段实拍 · 黑色为补全')
  put('clock',(row.time[n]-row.time[0]).toFixed(1)+' / '+(row.time.at(-1)-row.time[0]).toFixed(1)+' s')
- put('frame','帧 '+row.ids[n]+' · 反力 '+row.reaction[n].toFixed(2)+' N')
+ put('frame','帧 '+row.ids[n]+' · 反力 '+reaction()[n].toFixed(2)+' N')
  row.adc[n].forEach((v,i)=>{const el=$('adc').children[i],q=Math.min(1,Math.max(0,v/340));el.textContent=Math.round(v);el.style.background='hsl(170 47% '+(94-65*q)+'%)';el.style.color=q>.6?'white':'#183931'})
  slider.value=n;chart()
  if(row.files.length&&video.readyState>=1){const t=(n+.34)/row.files[+$('cam').value].fps;if(Math.abs(video.currentTime-t)>.01)video.currentTime=t}
@@ -250,15 +279,15 @@ slider.oninput=()=>{stop();n=+slider.value;draw()}
 plot.onclick=e=>{slider.value=Math.round(e.offsetX/plot.clientWidth*(row.ids.length-1));slider.oninput()}
 $('cam').onchange=setCam
 for(const key of ['net','phys','diff'])$(key).onclick=()=>{$(mode).classList.remove('on');mode=key;if(key==='diff')chooseAppearance('heat');$(key).classList.add('on');$('nodes').disabled=mode==='phys';draw()}
-for(const k of ['dots','wire','nodes','outer'])$(k).onchange=draw
+for(const k of ['dots','wire','nodes','outer','restOutline'])$(k).onchange=draw
 async function get(path,bin=false){
  let r=await fetch(path);if(!r.ok)throw Error(path);return bin?r.arrayBuffer():r.json()
 }
 function fail(e){put('error','回放载入失败 · '+e.message)}
 async function start(){
- const [{clips,metrics},volumes,scans]=await Promise.all([get('data.json'),get('volume.json'),get('scans.json')])
+ const [{clips,metrics,comparison},volumes,scans]=await Promise.all([get('data.json'),get('volume.json'),get('scans.json')])
  $('adc').innerHTML='<span></span>'.repeat(16)
- $('scores').innerHTML=Object.entries(metrics.runs).map(([k,m])=>'<tr class="'+(+k===metrics.chosen?'active':'')+'"><td>'+k*k+(+k===metrics.chosen?' ✓':'')+'</td><td>'+m.val.dent.toFixed(2)+'</td><td>'+m.test.mae.toFixed(2)+'</td><td>'+m.test.dent.toFixed(2)+'</td></tr>').join('')
+ $('scores').innerHTML=Object.entries(comparison.average).map(([k,m])=>'<tr class="'+(k==='net'?'active':'')+'"><td>'+({old:'旧版',materials:'只改物理',net:'联合训练',combined:'加实测力'})[k]+'</td><td>'+m.outer.toFixed(2)+'</td><td>'+m.edge.toFixed(2)+'</td><td>'+m.dent.toFixed(2)+'</td></tr>').join('')
  async function change(){
     stop();const token=++version;raw=null
     const c=clips[+$('sample').value],buf=await get(c.binary,true)
@@ -274,9 +303,12 @@ async function start(){
     $('cam').innerHTML=row.files.map((o,i)=>'<option value="'+i+'">视角 '+(i+1)+' · '+o.camera.slice(-4)+'</option>').join('')
     $('cut').value=Math.max(-70,Math.min(70,Math.round(row.xy[1]-5)))
     const m=row.material
+    const summary=comparison.detail.find(r=>r.name===row.name)
+    const signed=v=>(v>0?'+':'')+v.toFixed(2)
+    put('signed','深度观测 '+signed(summary.measured_inward)+'　|　旧版 '+signed(summary.metrics.old.inward)+'　|　联合训练 '+signed(summary.metrics.net.inward)+'　|　加实测力 '+signed(summary.metrics.combined.inward))
     put('matname','海绵 '+row.name[0]+' · A1 压头')
-    $('fit').innerHTML='<table>'+[['空间扩散长度 ℓ',m.length.toFixed(1)+' mm'],['平衡刚度密度 k₀',(1000*m.k[0]).toFixed(3)+' mN/mm³'],['松弛刚度密度 kᵥ',(1000*m.k[2]).toFixed(3)+' mN/mm³'],['时间常数 τ',m.tau.toFixed(2)+' s']].map(a=>'<tr><td>'+a[0]+'</td><td>'+a[1]+'</td></tr>').join('')+'</table>'
-    put('detail',row.name+' · 当前片段凹陷 MAE '+row.dent.toFixed(2)+' mm。材料空间项来自 '+m.shape_sessions.length+' 组训练记录，时间项来自 '+m.training.length+' 组连续数据。控制点和侧壁内部位移没有独立真值。')
+    $('fit').innerHTML='<table>'+[['等效刚度 E*',(m.E*1000).toFixed(2)+' kPa'],['有效横向耦合 ν*',m.nu.toFixed(2)],['表面拉伸系数 E* × h',(m.skin*m.E).toFixed(3)+' N/mm'],['训练反力 MAE',m.force.toFixed(2)+' N']].map(a=>'<tr><td>'+a[0]+'</td><td>'+a[1]+'</td></tr>').join('')+'</table>'
+    put('detail',row.name+' · 当前片段触觉预测凹陷 MAE '+row.dent.toFixed(2)+' mm。全测试集可见区 MAE '+metrics.test.mae.toFixed(2)+' mm。边缘用侧面轮廓估计，不代表同一物质点的精确轨迹。')
     buildBlock(vm);setCam();chooseAppearance(appearance);$('reset').click()
  }
  $('sample').onchange=()=>change().catch(fail)

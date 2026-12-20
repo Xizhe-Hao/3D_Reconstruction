@@ -41,11 +41,26 @@ def infer(model, stream):
     }
 
 
+def load_checkpoint(path):
+    from learn import Surface
+
+    ck = torch.load(path, map_location="cpu", weights_only=True)
+    net = Surface(ck["n"])
+    net.load_state_dict(ck["state"])
+    return net.eval()
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("source", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument(
+        "--checkpoint", type=Path, help="Explicit surface weights, e.g. run/whole.pt"
+    )
     args = p.parse_args()
-    m, _ = load(json.loads((RUN / "metrics.json").read_text())["chosen"])
+    if args.checkpoint:
+        m = load_checkpoint(args.checkpoint)
+    else:
+        m, _ = load(json.loads((RUN / "metrics.json").read_text())["chosen"])
     with args.source.open(encoding="utf-8-sig") as f:
         np.savez_compressed(args.out, **infer(m, f))

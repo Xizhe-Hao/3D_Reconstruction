@@ -15,7 +15,7 @@ with sync_playwright() as p:
     errs = []
     page.on("pageerror", lambda e: print(str(e), flush=True) or errs.append(str(e)))
     page.on("response", lambda r: errs.append(r.url) if r.status >= 400 else None)
-    page.goto(os.getenv("FOAM_URL", "http://127.0.0.1:8765/foam/"))
+    page.goto(os.getenv("FOAM_URL", "http://127.0.0.1:8765/foam4/"))
     page.wait_for_function(
         "document.querySelector('#video').readyState>=2 && document.querySelector('#force').textContent.includes('18.85')",
         timeout=13000,
@@ -36,7 +36,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(600)
     page.screenshot(path="/tmp/foam-wide.png", full_page=True)
     assert "贴片 88 × 88" in page.locator("#geometry").inner_text()
-    assert "侧壁最大外扩" in page.locator("#motion").inner_text()
+    assert "内收" in page.locator("#motion").inner_text()
     for key in ("slice", "cloud", "coverage", "heat"):
         page.click("#" + key)
         page.wait_for_timeout(220)
@@ -47,6 +47,8 @@ with sync_playwright() as p:
             assert page.locator("#mpmLabel").inner_text() != count
         if key == "cloud":
             assert "最大压缩" in page.locator("#mpmLabel").inner_text()
+    page.click("#restOutline")
+    page.click("#restOutline")
     page.click("#outer")
     page.click("#closeup")
     page.click("#reset")
@@ -58,6 +60,9 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('video').readyState>=2")
     for k in ["phys", "sideview", "net", "dots", "wire", "diff", "top"]:
         page.click("#" + k)
+        if k == "phys":
+            assert page.locator("#phys").get_attribute("class") == "on"
+            assert "触觉 + 实测力" in page.locator("#source").inner_text()
     page.select_option("#sample", "1")
     page.wait_for_function(
         "document.querySelector('#force').textContent.includes('20.08')"
