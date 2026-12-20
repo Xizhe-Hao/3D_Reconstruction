@@ -152,7 +152,7 @@ function draw(){
   txt('contact',f>=1?'预测载荷 ≥ 1 N':'低载荷 · 隐藏中心')
   const v=x=>x==null?'—':x.toFixed(2)
   $('values').innerHTML='<span></span><span class="blue">预测</span><span class="gold">参考</span>'+
-    [['力 / N',f,data.force[i]],['压入 / mm',s,data.sink[i]],['X / mm',f>=1?p[0]:null,data.xy[0]],['Y / mm',f>=1?p[1]:null,data.xy[1]]].map(([k,a,b])=>'<span>'+k+'</span><strong>'+v(a)+'</strong><span>'+v(b)+'</span>').join('')
+    [['力 / N',f,data.force[i]],['下沉 / mm',s,data.sink[i]],['X / mm',f>=1?p[0]:null,data.xy[0]],['Y / mm',f>=1?p[1]:null,data.xy[1]]].map(([k,a,b])=>'<span>'+k+'</span><strong>'+v(a)+'</strong><span>'+v(b)+'</span>').join('')
   data.adc[i].forEach((v,j)=>{
     const c=$('pads').children[j];c.textContent=v;c.style.background='rgba(37,144,213,'+Math.min(.98,.09+Math.max(0,v)/1000)+')'
   })

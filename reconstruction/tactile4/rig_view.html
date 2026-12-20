@@ -35,7 +35,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto}
 <div class="foot"><button id="play">▶ 播放</button><button id="prev" aria-label="上一帧">◀</button><button id="next" aria-label="下一帧">▶</button><select id="speed" aria-label="倍速"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option><option value="6">6×</option></select><select id="range" aria-label="回放区间"><option value="all">全程信号</option><option value="clip">实拍片段</option><option value="keys">深度关键帧</option></select><span class="small push ext">空格播放 · ← → 逐帧 · 点击影像放大</span></div></div>
 </div>
 <aside><section id="download" hidden><div class="row"><h2>原始数据</h2><span id="stamp" class="small push"></span></div><div id="amount" class="blue"></div><div class="note" id="verified"></div></section><section><div class="row"><h2>当前接触</h2><span class="push small" id="contact"></span></div><div class="cols" id="values"></div>
-<p class="note">XY 为相对薄膜中心的毫米坐标。参考位置来自采集计划，双头只给出合中心。压入量参考来自试验机行程。</p></section>
+<p class="note">XY 为相对薄膜中心的毫米坐标。参考位置来自采集计划，双头只给出合中心。下沉参考值取自 D405 测得的压头周边表面高度变化中位数。压头遮挡区不计入表面误差。</p></section>
 <section><h2>三维对照</h2><div class="tools">
 <label><input id="pred" type="checkbox" checked>预测网格</label><label><input id="shownodes" type="checkbox" checked>64 个控制点</label></div>
 <div class="tools"><label><input id="gt" type="checkbox" checked>实测面</label><label>不透明度<input id="alpha" type="range" min="10" max="95" value="53"></label></div>
