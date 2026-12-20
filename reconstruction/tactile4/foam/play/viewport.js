@@ -21,7 +21,7 @@ export async function loadBlock(name){
 }
 const shades=['#3b81b0','#45c7b6','#f7ca66','#e65337'].map(s=>new T.Color(s))
 function heat(d){
- const t=Math.min(2.9999,Math.max(0,d/20*3)),i=Math.floor(t)
+ const t=Math.min(2.9999,Math.max(0,d/24*3)),i=Math.floor(t)
  return shades[i].clone().lerp(shades[i+1],t-i)
 }
 function segment(a,s){
@@ -191,7 +191,7 @@ export function viewport(actions){
       const [a,b,c]=point((i%4-1.5)*21.5,(Math.floor(i/4)-1.5)*21.5,drive)
       const w=Math.min(1,Math.sqrt(adc[i]/1500)),r=1.25+2.6*w
       M.makeScale(r,.6,r);M.setPosition(a,b+.8,c)
-      pads.setMatrixAt(i,M);pads.setColorAt(i,heat(w*20))
+      pads.setMatrixAt(i,M);pads.setColorAt(i,heat(w*24))
    }
    pads.instanceMatrix.needsUpdate=pads.instanceColor.needsUpdate=true
    render()
@@ -199,7 +199,7 @@ export function viewport(actions){
  for(const key of ['photo','heat','slice','cloud'])$(key).onclick=()=>{
     $(appearance).classList.remove('on');appearance=key;$(key).classList.add('on')
     $('scale').hidden=key==='photo'
-    $('scaleText').textContent=key==='heat'?'0 — 20 mm 下陷':'0 — 60% 体积压缩'
+    $('scaleText').textContent=key==='heat'?'0 — 24 mm 下陷':'0 — 60% 体积压缩'
     if(latest)draw(...latest)
  }
  $('showPads').onchange=()=>{if(latest)draw(...latest)}
@@ -212,7 +212,7 @@ export function viewport(actions){
  }
  function move(e){
    if(drag===null||e.pointerId!==drag.id)return
-   if(drag.force){actions.thrust(drag.initial+(e.clientY-drag.start)*.14);return}
+   if(drag.force){actions.thrust(drag.initial+(e.clientY-drag.start)*.24);return}
    cast(e);const p=ray.ray.intersectPlane(flat,V());if(!p)return
    if(drag.tip){
       const dx=drag.anchor.x-p.x,dz=drag.anchor.z-p.z

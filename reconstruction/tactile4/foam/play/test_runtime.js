@@ -16,11 +16,12 @@ for(const c of read(root+'/data.json').clips.filter((_,k)=>k!==1)){
  const sim=makeSolver({...m,skin:c.material.skin})
  const sponge=c.name[0]
  for(const tip in net.tips){
+    assert.ok(net.curves[sponge][tip].at(-1)>net.curves[sponge][tip].at(-2))
     for(const [x,y] of [[0,0],[10.75,-10.75],[-40,43],[40,50]]){
-       for(const tilt of [0,55]){
-         const base={x,y,tip,sponge,tilt,azimuth:100,thrust:20}
+       for(const thrust of [20,40])for(const tilt of [0,55]){
+         const base={x,y,tip,sponge,tilt,azimuth:100,thrust}
          const input=drive(net,base),r=sim.solve(input)
-         assert.ok(Math.abs(Math.hypot(input.normal,input.shear)-20)<1e-6)
+         assert.ok(Math.abs(Math.hypot(input.normal,input.shear)-thrust)<1e-6)
          assert.ok(r.minJ>.09&&Number.isFinite(r.reaction))
          assert.ok(r.grid.slice(0,m.x.length*m.y.length*3).every(a=>a===0))
          assert.ok(r.grid.some(a=>a<0))

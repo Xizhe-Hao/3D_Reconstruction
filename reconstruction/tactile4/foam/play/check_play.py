@@ -70,6 +70,26 @@ with sync_playwright() as pl:
         "document.querySelector('#loc').textContent.includes('X 10.75')"
     )
     assert page.inner_text("#channel").endswith("R2C3")
+    page.wait_for_timeout(300)
+    rect = page.locator("#stage canvas").bounding_box()
+    x0, y0 = rect["x"], rect["y"]
+    page.mouse.move(x0 + 464, y0 + 217)
+    page.mouse.down()
+    page.mouse.move(x0 + 464, y0 + 360, steps=6)
+    page.mouse.up()
+    print("shaft", page.input_value("#force"))
+    assert page.input_value("#force") == "40"
+    page.locator("#force").fill("32")
+    page.locator("#force").fill("40")
+    page.wait_for_function(
+        "document.querySelector('#normal').textContent.includes('40.00')"
+    )
+    assert "外推" in page.inner_text("#warning")
+    page.screenshot(path="/tmp/play-40n.png", full_page=True)
+    page.locator("#tilt").fill("55")
+    page.wait_for_function(
+        "document.querySelector('#normal').textContent.includes('22.94')"
+    )
     page.click("#slant")
     page.wait_for_timeout(350)
     page.click("#slice")

@@ -25,7 +25,7 @@
 <section class="controls"><div class="bar"><h2>压杆控制</h2><div class="flex"><button id="reset">复位</button><button class="go" id="press" disabled>抬起压杆</button></div></div>
 <div class="fields">
 <label>压头形状<select id="tip"><option value="C1">半球 · Ø21.1 mm</option><option value="B1">圆面 · Ø15 mm</option><option value="B2">圆面 · Ø21.1 mm</option><option value="B3">圆面 · Ø30 mm</option><option value="B4">圆面 · Ø45 mm</option><option value="A1">长方形 · 35 × 10 mm</option><option value="A2">正方形 · 18.7 mm</option></select></label>
-<label>沿杆推力 <output id="forceV"></output><input type="range" min="0" max="20" step=".1" id="force" value="13"></label>
+<label>沿杆推力 <output id="forceV"></output><input type="range" min="0" max="40" step=".1" id="force" value="13"></label>
 <label>偏离竖直 <output id="tiltV"></output><input type="range" min="0" max="55" step="1" id="tilt" value="24"></label>
 <label>推力方位 <output id="azimuthV"></output><input type="range" min="0" max="359" step="1" id="azimuth" value="42"></label>
 <label>落点 X <output id="xV"></output><input type="range" min="-52" max="52" step=".25" id="x" value="-10.75"></label>
@@ -34,7 +34,7 @@
 <div class="bar presets"><div class="flex"><span>试一试</span><button id="center">中心间隙</button><button id="pad">单点垂直</button><button id="slant">斜向按压</button></div><label><input type="checkbox" id="showPads" checked> 显示电极响应</label></div>
 </section>
 <section class="notes"><div class="bar"><h2>实验说明</h2><span id="status">实时仿真</span></div>
-<div class="inset"><p id="warning"></p><p>点击海绵或右侧电极可移动压杆。上下拖动金属杆身调力度。空格切换按下与抬起。压头通过活动接头保持贴合，倾角控制推力方向。</p>
+<div class="inset"><p id="rangeInfo"></p><p id="warning"></p><p>点击海绵或右侧电极可移动压杆。上下拖动金属杆身调力度。空格切换按下与抬起。压头通过活动接头保持贴合，倾角控制推力方向。</p>
 <details><summary>传感器模型与适用范围</summary>
 <p id="validation"></p><p>输入为接触区域、法向载荷、压头形状、材料和近接触下陷量。法向力为沿杆推力的竖直分量。根据实测载荷与下陷曲线估算压入，物质点法计算周围形变。模拟反力不强制等于输入载荷。</p>
 <p>原始 ADC 由空载基线减去估计变化量得到。热色表示较强压力响应。切向位移为受限的近似滑动，未标定摩擦、剪切、速度和迟滞。页面读数均为估计值。</p></details></div></section>

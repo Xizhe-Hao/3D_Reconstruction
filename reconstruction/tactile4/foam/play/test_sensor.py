@@ -22,6 +22,15 @@ class Sensor(unittest.TestCase):
         self.assertTrue((y[0] == 0).all())
         self.assertTrue(((y[1] >= 0) & (y[1] < 2250)).all())
 
+    def test_high_force(self):
+        self.assertEqual(KNOTS[-1], 40)
+        trial = features([0, 0], "B4", False, [32.0, 40.0], [13.0, 15.0])
+        np.testing.assert_allclose(trial[:, 0, 11], [2.0, 2.5])
+        f = np.linspace(0.5, 39.6, 700)
+        curve = calibrated_curve(f, 0.35 * f)
+        self.assertGreater(curve[-1], curve[-2])
+        self.assertLessEqual(max(curve), 20)
+
     def test_curve(self):
         f = np.linspace(0.5, 23, 200)
         d = calibrated_curve(f, f * 0.75 + 2 * np.sin(f))

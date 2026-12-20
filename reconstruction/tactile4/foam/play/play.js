@@ -49,7 +49,7 @@ function toggle(){
  animation=requestAnimationFrame(step)
 }
 function thrust(v){
- held=true;cancelRamp();$('force').value=clamp(v,0,20);refresh()
+ held=true;cancelRamp();$('force').value=clamp(v,0,+$('force').max);refresh()
 }
 function place(x,y){
  $('x').value=x;$('y').value=y;held=true;cancelRamp();refresh()
@@ -99,8 +99,10 @@ function update(r){
  put('live',d.normal>.001?'按压中 · '+d.tip:'已抬起 · 空载')
  put('loc','X '+d.x.toFixed(2)+'　Y '+d.y.toFixed(2)+' mm')
  const beyond=Math.abs(d.x)>44||Math.abs(d.y)>44
- put('status',r.limited?'压入量已限幅':beyond?'贴片外推':a.tilt?'斜向外推':'法向实验')
- put('warning',(r.limited?'当前力超出稳定求解范围，已降低压入量。':'')+(beyond?'落点在贴片以外，响应为外推。':'')+(a.tilt?'数据未记录斜向力和滑动。杆角改变法向载荷及模拟偏移，切向响应未经实测验证。':'竖直按压使用实测力与下陷曲线。实际接触位置与手动标注可能有毫米级偏差。'))
+ const maximum=net.maxNormal[d.sponge][d.tip],high=d.normal>maximum
+ put('rangeInfo','沿杆推力 0–40 N · 当前组合训练法向力最高 '+maximum.toFixed(2)+' N')
+ put('status',r.limited?'压入量已限幅':high?'高力外推':beyond?'贴片外推':a.tilt?'斜向外推':'法向实验')
+ put('warning',(high?'当前法向力超出训练范围，形变和 ADC 为外推估计。':'')+(r.limited?'当前力超出稳定求解范围，已降低压入量。':'')+(beyond?'落点在贴片以外，响应为外推。':'')+(a.tilt?'数据未记录斜向力和滑动。杆角改变法向载荷及模拟偏移，切向响应未经实测验证。':'竖直按压使用实测力与下陷曲线。实际接触位置与手动标注可能有毫米级偏差。'))
  $('press').disabled=false
 }
 async function choose(){

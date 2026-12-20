@@ -6,7 +6,7 @@ export function sampleCurve(net,sponge,tip,force) {
   return y.at(-1)
 }
 export function infer(net,xy,tip,b,force,sink){
-  const [w,h,area,kind]=net.tips[tip], f=Math.min(32,Math.max(0,force)),d=Math.min(25,Math.max(0,sink))
+  const [w,h,area,kind]=net.tips[tip], f=Math.min(40,Math.max(0,force)),d=Math.min(25,Math.max(0,sink))
   return Array.from({length:16},(_,i)=>{
     const x=(i%4-1.5)*21.5,y=(Math.floor(i/4)-1.5)*21.5
     const dx=Math.abs(x-xy[0]),dy=Math.abs(y-xy[1]),r=Math.hypot(dx,dy)

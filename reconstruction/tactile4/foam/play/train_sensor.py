@@ -25,7 +25,7 @@ TIPS = {
 PADS = np.array(
     [[(c - 1.5) * 21.5, (r - 1.5) * 21.5] for r in range(4) for c in range(4)]
 )
-KNOTS = np.array([0, 1, 2, 3, 5, 7, 10, 13, 16, 20, 24], float)
+KNOTS = np.array([0, 1, 2, 3, 5, 7, 10, 13, 16, 20, 24, 28, 32, 36, 40], float)
 
 
 def features(xy, tip, b, force, sink):
@@ -42,7 +42,7 @@ def features(xy, tip, b, force, sink):
         inside = np.minimum(w / 2 - dx, h / 2 - dy).clip(0)
     # Soft pad/footprint overlap and deformation outside the footprint.
     overlap = np.clip(0.5 + (inside - gap) / 8, 0, 1)
-    f = np.atleast_1d(force).astype(float).clip(0, 32)[:, None]
+    f = np.atleast_1d(force).astype(float).clip(0, 40)[:, None]
     d = np.atleast_1d(sink).astype(float).clip(0, 25)[:, None]
     values = [
         dx / 32,
@@ -69,19 +69,31 @@ def features(xy, tip, b, force, sink):
 
 def calibrated_curve(force, sink):
     # Per-tip, per-sample median relation; only training positions contribute.
-    ok = (force > 0.25) & (sink > 0.3) & (force < 33) & np.isfinite(sink)
+    ok = (force > 0.25) & (sink > 0.3) & (force <= 40) & np.isfinite(sink)
     x = force[ok]
     y = sink[ok]
     if len(x) < 40:
         raise ValueError("insufficient loaded samples")
     curve = [0.0]
-    for f in KNOTS[1:]:
+    base = KNOTS[KNOTS <= 24]
+    for f in base[1:]:
         nearest = np.argsort(abs(x - f))[: max(30, len(x) // 35)]
         curve.append(float(np.median(y[nearest])))
     d = np.maximum.accumulate(curve).clip(0, 20)
     # Smooth a sparse load grid with a through-origin nonnegative slope.
-    slope = np.dot(d, KNOTS) / np.dot(KNOTS, KNOTS)
-    return (0.65 * d + 0.35 * slope * KNOTS).clip(0, 19).tolist()
+    slope = np.dot(d, base) / np.dot(base, base)
+    result = (0.65 * d + 0.35 * slope * base).clip(0, 19).tolist()
+    # Above 24 N, use local data where available. Else continue with
+    # decreasing compliance towards the simulation's 20 mm sink limit.
+    headroom = 20 - result[-1]
+    for f in KNOTS[KNOTS > 24]:
+        near = y[abs(x - f) < 2]
+        prev = result[-1]
+        high = prev + (20 - prev) * (1 - np.exp(-4 * slope / headroom))
+        if len(near) >= 12:
+            high = 0.7 * max(prev, float(np.median(near))) + 0.3 * high
+        result.append(min(19.99, high))
+    return result
 
 
 class Transducer(nn.Module):
@@ -172,10 +184,13 @@ def fit():
     groups = build()
     train = groups["train"]
     curves = {}
+    ranges = {}
     for mat in "AB":
         curves[mat] = {}
+        ranges[mat] = {}
         for tip in TIPS:
             records = [r for r in train if r["tip"] == tip and r["name"][0] == mat]
+            ranges[mat][tip] = float(max(r["f"].max() for r in records))
             curves[mat][tip] = calibrated_curve(
                 *[np.concatenate([r[k] for r in records]) for k in ["f", "s"]]
             )
@@ -224,12 +239,13 @@ def fit():
         }
         refs = []
         for tip in TIPS:
-            args = [[-8.25, 17], tip, True, 10.5, 9.25]
+            args = [[-8.25, 17], tip, True, 40.0, 15.0]
             refs.append(
                 {"args": args, "out": net(torch.tensor(features(*args)))[0].tolist()}
             )
     params = {
         "tips": TIPS,
+        "maxNormal": ranges,
         "curves": curves,
         "knots": KNOTS.tolist(),
         "baseline": np.median([r["baseline"] for r in train], 0).round().tolist(),
