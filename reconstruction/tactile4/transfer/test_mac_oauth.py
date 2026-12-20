@@ -19,6 +19,19 @@ class TestMac(unittest.TestCase):
         self.broker = m.Broker(self.credentials, "test", "own")
         self.addCleanup(m.STOP.clear)
 
+    def test_auth_options(self):
+        with patch.object(m.InstalledAppFlow, "from_client_config") as create:
+            m.authorize({}, "test")
+            args = create.return_value.run_local_server.call_args.kwargs
+            self.assertEqual(args["host"], "127.0.0.1")
+            self.assertEqual(args["port"], 0)
+            self.assertEqual(args["access_type"], "offline")
+            self.assertIsNone(args["authorization_prompt_message"])
+            self.assertTrue(create.call_args.kwargs["autogenerate_code_verifier"])
+            self.assertEqual(create.call_args.kwargs["scopes"], [m.SCOPE])
+            browser = m.webbrowser.get(args["browser"])
+            self.assertEqual(browser.args, ["-a", "Google Chrome", "%s"])
+
     def test_simultaneous_expiry(self):
         with patch.object(m, "validate", return_value=3500):
             self.assertEqual(self.broker.lease(), ("test-short", 1))

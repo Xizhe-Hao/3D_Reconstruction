@@ -9,6 +9,7 @@ import signal
 import subprocess
 import threading
 import time
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -54,13 +55,20 @@ def desktop_config(path):
 
 
 def authorize(config, account):
+    # The default macOS Chrome alias can trigger an additional Automation prompt.
+    # Launch the system-registered browser without scripting its windows.
+    webbrowser.register(
+        "tactile-chrome",
+        None,
+        webbrowser.BackgroundBrowser(["/usr/bin/open", "-a", "Google Chrome", "%s"]),
+    )
     flow = InstalledAppFlow.from_client_config(
         config, scopes=[SCOPE], autogenerate_code_verifier=True
     )
     return flow.run_local_server(
         host="127.0.0.1",
         port=0,
-        browser="chrome",
+        browser="tactile-chrome",
         authorization_prompt_message=None,
         timeout_seconds=600,
         success_message="Authorization returned to the local downloader. Check Terminal for account verification. You can close this tab.",
@@ -208,8 +216,6 @@ def main():
     os.chdir(Path(__file__).resolve().parent)
     lock = open(".oauth-run.lock", "a")  # noqa: SIM115 - retain exclusive lock for process lifetime
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: STOP.set())
     cfg = Path("desktop-client.json")
     if not cfg.exists():
         value = input(
@@ -224,13 +230,15 @@ def main():
     account = Path("account.txt").read_text().strip()
     config = desktop_config(cfg)
     print(
-        "请在 Chrome 使用指定 CMU 账号确认 Google Drive 只读权限。关闭此窗口将停止自动续期。",
+        "请在 Chrome 使用指定 CMU 账号确认 Google Drive 只读权限。\n授权范围是整个云端硬盘。程序只读取指定传感器数据集，用于重建与模型训练。\n下载至 5090 AFS 后经 TOS 转至 vePFS。只有短期访问令牌会发送到远端下载进程。\n刷新令牌仅保留在 Mac 进程内存中，关闭此窗口将停止自动续期。",
         flush=True,
     )
     broker = Broker(
         authorize(config, account), account, config["installed"]["client_id"]
     )
     broker.lease()
+    for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: STOP.set())
     with ThreadPoolExecutor(len(LANES)) as pool:
         list(pool.map(lambda lane: run_lane(lane, broker), LANES))
     print("自动续期已结束，已下载的数据和断点保留。")
