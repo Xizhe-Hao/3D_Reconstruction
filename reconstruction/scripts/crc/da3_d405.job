@@ -1,0 +1,27 @@
+#!/bin/bash
+# DA3 next to the measured-depth height maps of one four-D405 press session (scripts/reconstruct_d405_da3.py --da3),
+# one A10 per task. The labels themselves need no GPU: see heights_d405.job.
+# Submit from reconstruction/:
+#   a few frames, with point clouds, to look at:
+#     qsub -v SESSION=data/press_20261214/A_A1_gap-center,FRAMES=0:2295:250,CLOUDS=1 scripts/crc/da3_d405.job
+#   the whole session as an array (-t must equal 1-CHUNKS; -tc 4 matches the @crc_gpu quota):
+#     qsub -t 1-4 -tc 4 -v SESSION=data/press_20261214/A_A1_gap-center,CHUNKS=4 scripts/crc/da3_d405.job
+# Without FRAMES the frames are chosen from the force labels (contact, reference and gap frames).
+# Finished frames are skipped on resubmission.
+#$ -q gpu@@crc_a10
+#$ -l gpu_card=1
+#$ -pe smp 8
+#$ -N da3_d405
+#$ -cwd
+#$ -j y
+#$ -o logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+set -euo pipefail
+export HF_HOME=$PWD/.cache/huggingface PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1
+CAL=${CAL:-$(dirname "$SESSION")/calibration}
+OUT=${OUT:-outputs/press_20261214_da3/$(basename "$SESSION")}
+RES=${RES:-1008}
+FRAMES=${FRAMES:-auto}
+echo "$(hostname) GPU ${CUDA_VISIBLE_DEVICES:-unset}: $SESSION frames $FRAMES at $RES -> $OUT"
+nvidia-smi --query-gpu=name,memory.total --format=csv
+.venv-da3/bin/python scripts/reconstruct_d405_da3.py --session "$SESSION" --calibration "$CAL" \
+  --output "$OUT" --da3 --resolution "$RES" --frames "$FRAMES" ${CHUNKS:+--chunk $SGE_TASK_ID/$CHUNKS} ${CLOUDS:+--save-clouds}

@@ -1,0 +1,19 @@
+#!/bin/bash
+# Measured-depth height maps of one four-D405 press session (scripts/reconstruct_d405_da3.py without --da3). CPU only.
+# Submit from reconstruction/ (-t must equal 1-CHUNKS):
+#   qsub -t 1-8 -v SESSION=data/press_20261214/A_A1_gap-center,CHUNKS=8 scripts/crc/heights_d405.job
+# Without FRAMES the frames are chosen from the force labels (contact, reference and gap frames).
+# Finished frames are skipped on resubmission.
+#$ -q long
+#$ -pe smp 2
+#$ -N heights_d405
+#$ -cwd
+#$ -j y
+#$ -o logs/$JOB_NAME.$JOB_ID.$TASK_ID.log
+set -euo pipefail
+export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+CAL=${CAL:-$(dirname "$SESSION")/calibration}
+OUT=${OUT:-outputs/press_20261214/$(basename "$SESSION")}
+echo "$(hostname): $SESSION frames ${FRAMES:-auto} -> $OUT"
+.venv-da3/bin/python scripts/reconstruct_d405_da3.py --session "$SESSION" --calibration "$CAL" \
+  --output "$OUT" --frames "${FRAMES:-auto}" ${CHUNKS:+--chunk $SGE_TASK_ID/$CHUNKS}

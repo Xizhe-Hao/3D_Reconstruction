@@ -1,0 +1,42 @@
+#!/bin/bash
+# After heights_d405.job: check that every selected frame of a press session has its height map, keep the
+# small files of the session next to the result and delete the raw images (the home quota holds only a few sessions).
+# Submit from reconstruction/, held on the height-map job:
+#   qsub -hold_jid <job id> -v SESSION=data/press_20261214/A_A1_gap-center scripts/crc/finish_d405.job
+# If frames are missing nothing is deleted and <output>/INCOMPLETE says how many; resubmit heights_d405.job, then this.
+#$ -q long
+#$ -pe smp 1
+#$ -N finish_d405
+#$ -cwd
+#$ -j y
+#$ -o logs/$JOB_NAME.$JOB_ID.log
+set -euo pipefail
+NAME=$(basename "$SESSION")
+OUT=${OUT:-outputs/press_20261214/$NAME}
+MISSING=$(.venv-da3/bin/python - "$OUT" <<'PY'
+import json, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+frames = json.loads((out / "selected_frames.json").read_text())["frames"]
+print(sum(not (out / "frames" / f"{f:09d}.json").exists() for f in frames))
+PY
+)
+rm -f "$OUT/INCOMPLETE" "$OUT/DONE"
+if [ "$MISSING" != 0 ]; then
+  echo "$MISSING frames have no result" | tee "$OUT/INCOMPLETE"
+  exit 1
+fi
+# What a later step may still need from the session: labels, tactile data, and one colour image per camera
+# of an unpressed frame (the pads are only locatable in the colour images).
+mkdir -p "$OUT/session"
+cp -r "$SESSION/force_alignment" "$SESSION"/sensor_*.csv "$SESSION/session.json" "$OUT/session/"
+for CAMERA in "$SESSION"/d405_*; do
+  mkdir -p "$OUT/session/$(basename "$CAMERA")"
+  cp "$CAMERA/frames.csv" "$CAMERA/d455.json" "$CAMERA/color/000000005.jpg" "$OUT/session/$(basename "$CAMERA")/"
+done
+case "$SESSION" in
+  data/press_20261214/?*) rm -rf "$SESSION" ;;
+  *) echo "not deleting $SESSION: not under data/press_20261214" ;;
+esac
+date > "$OUT/DONE"
+echo "$NAME: all frames present, raw images deleted"
