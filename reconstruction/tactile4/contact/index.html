@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>接触形变实验室 · Foam 02</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="app.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/build/three.module.js",
+          "three/addons/": "./vendor/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <span class="brand">TACTILE LAB　/　FOAM 02</span>
+          <h1>接触形变实验室</h1>
+        </div>
+        <nav>
+          <a href="/full/replay/">同步实拍 ↗</a
+          ><a href="/full/replay/play/">Playground ↗</a>
+        </nav>
+      </header>
+      <div id="selectors">
+        <label>实验记录<select id="session"></select></label>
+        <label
+          >推理条件<select id="model">
+            <option value="long">触觉 + 已知压头与落点</option>
+            <option value="blind">仅触觉 · 时序校正</option>
+            <option value="old">仅触觉 · 旧共享核</option>
+            <option value="rig0">机台行程 + 已知压头与落点</option>
+            <option value="long_ref">触觉 + 已知压头与落点 + 首压标定</option>
+            <option value="rig0_ref">
+              机台行程 + 已知压头与落点 + 首压标定
+            </option>
+          </select></label
+        >
+        <div id="hint"></div>
+      </div>
+      <div class="layout">
+        <article id="work">
+          <div class="bar">
+            <h2>整块海绵</h2>
+            <div id="views">
+              <button id="shade" class="on">下陷</button
+              ><button id="photo">实拍纹理</button
+              ><button id="particles">MPM 节点</button>
+            </div>
+          </div>
+          <div id="stage">
+            <div class="overlay">
+              <strong id="source">正在读取四视角深度…</strong>
+              <div id="info"></div>
+            </div>
+            <div id="tools">
+              <button id="zoom">接触特写</button><button id="home">全景</button
+              ><button id="top">俯视</button>
+            </div>
+            <div id="legend">0　<i></i>　20 mm</div>
+          </div>
+          <div class="bar">
+            <label
+              ><input id="outline" type="checkbox" checked />
+              名义接触边界</label
+            ><label><input id="tool" type="checkbox" /> 半透明压头</label
+            ><span id="meta"></span>
+          </div>
+          <div class="time">
+            <button id="play">▶ 逐帧</button
+            ><input
+              type="range"
+              id="seek"
+              min="0"
+              max="23"
+              aria-label="加载关键帧"
+            /><output id="pos"></output>
+          </div>
+          <div class="bar" id="stats"></div>
+        </article>
+        <article>
+          <div class="bar">
+            <h2>贴片局部对照</h2>
+            <span>88 × 88 mm</span>
+          </div>
+          <div class="maps">
+            <div>原共享核<canvas id="old"></canvas></div>
+            <div>当前方案<canvas id="now"></canvas></div>
+            <div>四视角深度<canvas id="depth"></canvas></div>
+          </div>
+          <p>白线为剖面，灰色为遮挡或无可靠观测。点击任一图切换剖面。</p>
+          <div class="bar">
+            <h2>接触截面</h2>
+            <button id="center">回到压头中心</button>
+          </div>
+          <canvas id="plot"></canvas>
+          <div class="keys">
+            <b>━ 预测</b><b>● 实测</b><b>┄ 原共享核</b><b>▨ 名义压头</b>
+          </div>
+          <div class="bar">
+            <h2>四侧轮廓内收</h2>
+            <span>正值向内 · mm</span>
+          </div>
+          <canvas id="edgePlot"></canvas>
+          <p id="caption"></p>
+        </article>
+      </div>
+      <article class="results">
+        <details>
+          <summary>当前帧的 16 路触觉读数 · 空载 ADC 减去当前值</summary>
+          <div id="pads"></div>
+        </details>
+        <div class="bar">
+          <h2>误差对照 · MAE <small>mm</small></h2>
+          <select id="scope">
+            <option value="val">验证集 · 3 个位置</option>
+            <option value="test">测试集 · 5 个位置</option>
+            <option value="session">当前记录</option>
+          </select>
+        </div>
+        <div class="scroll"><table id="scores"></table></div>
+        <p>
+          深绿色小于 1 mm。按记录汇总后各位置等权。加载为力 &gt; 1 N，凹陷为下陷
+          &gt; 1 mm。近场为原可见掩码内离名义边界不超过 12 mm
+          的加载区域。外围、四侧轮廓和 2–5 mm
+          窄带取同步加载关键帧。窄带重新投影，可能混入压头。
+        </p>
+        <div class="bar">
+          <h2>首压标定的影响</h2>
+          <span>仅比较标定完成后的帧</span>
+        </div>
+        <div class="scroll"><table id="cal"></table></div>
+        <p>
+          首压标定使用本位置第一次快速按压的深度和行程。只校正贴片，保持外围与
+          MPM
+          原解。压头正下方没有深度真值，核心平面由几何约束补全。图中空载纹理来自该组
+          RGB-D，缺失侧面采用插值。整块误差覆盖可测外围及四侧，内部节点没有观测真值。
+        </p>
+        <details>
+          <summary>模型输入与物理解算</summary>
+          <p id="physical"></p>
+          <p>
+            触觉时序网络使用 16 路 ADC
+            的多尺度变化估计压入量。已知压头模式额外输入标称位置、形状、海绵类型和静态边界。机台模式直接输入经离线同步的行程。已知几何时，贴片外和四侧位移用独立训练的回归网络预测，纯触觉模式使用
+            MPM 解。侧壁通过四侧采样插值，MPM
+            节点视图单独展示未校正的体积解。实测载荷仅用于显示与筛选。不同记录的加载程序相似，留出位置曾用于开发。
+          </p>
+        </details>
+      </article>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
