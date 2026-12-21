@@ -1,10 +1,65 @@
+# Foam 04 · 未知压头、接触定位与整体三维评估
+
+[下载 Foam-Web-04.zip](https://github.com/Xizhe-Hao/3D_Reconstruction/releases/download/foam-web-04/Foam-Web-04.zip) 后完整解压。运行 `python3 serve_demo.py`，Windows 可使用 `py -3 serve_demo.py`。点击测试记录上方的条件按钮可在同一时刻切换三种方案，蓝点为预测中心，橙色十字为名义中心。旧版校正网络成绩保留在折叠项中。
+
+## 三组配对实验
+
+沿用下文所有位置划分和材料参数。三次分别对 128,450 个有效帧做连续物理解算。下面是加载大于 1 N 的结果，单位 mm。各组的接触参考取夹具名义中心，双头为两支头的中点，未测量滑移中的瞬时压力中心。统计先按记录、再按位置等权。
+
+|集合|压头 / 位置|定位距离|压头准确率|贴片 MAE|凹陷 MAE|独立 MPM 外围|独立 MPM 轮廓|整体 3D|
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+|训练|给定 / 给定|—|—|0.536|0.808|0.808|0.826|0.823|
+|训练|给定 / 预测|1.371|—|0.565|0.844|0.812|0.826|0.830|
+|训练|预测 / 预测|1.371|99.3%|0.567|0.845|0.812|0.826|0.830|
+|验证|给定 / 给定|—|—|0.716|1.009|0.826|0.900|0.918|
+|验证|给定 / 预测|9.093|—|1.284|1.816|0.881|0.904|1.059|
+|验证|预测 / 预测|9.093|33.3%|1.685|2.344|0.913|0.908|1.202|
+|测试|给定 / 给定|—|—|0.841|1.127|1.011|1.151|1.083|
+|测试|给定 / 预测|7.023|—|1.160|1.555|1.080|1.156|1.174|
+|测试|预测 / 预测|7.023|49.9%|1.280|1.746|1.118|1.152|1.247|
+
+测试加载帧 9,893 个。预测中心在 5 mm、10 mm 内分别占 36.9%、72.4%。按位置等权的各记录 P90 均值 9.256 mm。A 海绵中心间隙平均定位误差 16.09 mm，B 海绵右侧第二行约 0.47 mm。双未知测试集只有约一半能识别正确的压头型号，训练成绩明显偏乐观。全部时刻含空载，三组测试 3D 误差依次为 0.740、0.794、0.828 mm。位置和分类始终只计加载帧。
+
+### 推理条件
+
+定位器用 16 路触觉的历史变化、局部卷积、空间加权和偏移回归估计中心，并分类 11 种已知型号。只用训练组标签，候选模型经验证组的记录平均定位距离加两倍分类错误率选定。只给压头时和双未知时共用同一定位器，后续解码分别输入真实或预测类别。连续坐标用于定位评分，表面解码复用 1 mm 格点上的场系数。A3 近似外接圆，C1 近似投影圆。推理时不提供动态力、行程、深度或未来触觉数据，始终提供海绵类别和静态边界。使用截至当前帧的历史累计证据，假设一次记录中工具和落点固定。未测试连续移动接触或训练中完全未见的压头类型。测试位置曾用于之前的开发。
+
+每个种子 26,817 个时序参数和 3,984 个表面参数。两个需要定位的分支增加 12,142 个参数。三种种子集成分别为 92,403 和 128,829 个参数。不计历史残差头、独立 Playground 及物理参数。
+
+### 整体三维指标
+
+- 使用预测的贴片形变驱动相同的 TL-MPM 与固定的训练组拟合参数。由求解后节点反投影出顶面与四侧，独立三维指标不叠加外围神经残差。测试回放以高分辨率贴片与模拟外围展示，MPM 节点视图提供独立解。
+- 顶面按 4 mm 间隔采样，以空载为零点，沿用原深度可见掩码。侧壁以 4 mm 间距在离空载顶面 6–46 mm 的 11 层上重投影，固定切向坐标，在预测侧壁逆插值后取法向位置。相机侧壁位移按同相机的空载基准计算，允许单视角。测试加载时平均每帧约 1,035 个顶面点和 223 个侧壁点。
+- 两个点集使用相同可见支持。逐帧计算实测点到最近预测点、预测点到最近实测点的欧氏距离，分别取均值后平均，即未平方的双向 Chamfer 距离。该指标评价相对空载形状的可见外表面，无法验证内部、底面、压头遮挡或缺失区域。下文 Foam 03 全顶面 MAE 只计高度，且使用外围残差校正，不能与该指标直接比较。
+
+### 复现
+
+在 Foam 03 运行目录的独立副本复用只读 cache、fit、dense、fields、learning、obs、quality.json 和 run 下权重、材质及求解库。保留 REF、PRE、RAW、MAP 和原有 Python 路径。确保当前 src 优先于之前版本，contact/scene.js 与 foam/material.js 位于 src 同级目录。保留原 site 中的回放及素材。按顺序运行如下命令，更新发布包时请同时保留旧版测试时间轴文件。
+
+```bash
+mkdir -p sides known posed blind mpm
+g++ -std=c++17 -O3 -march=native -shared -fPIC src/wall_scan.cpp "$REF/src/fast.cpp" -ldeflate -o run/wall.so
+python src/wall_scan.py
+python src/localize.py
+python src/paired.py known posed blind
+python src/geometry3d.py
+python src/publish_body.py --static
+python src/publish_comparison.py
+python -m unittest -q test_unseen test_web_package
+python src/package_web.py site Foam-Web-04.zip
+```
+
+独立推理使用 `python src/infer_unseen.py input.npz output.npz --material A`。输入 NPZ 仅需 delta、t 和 bb，格式见下文。指定 `--tip A1` 可固定型号，额外指定 `--xy 0 0` 可固定中心。输出含 xy、tool、patch、mpm_top、edge、displacement、minJ、reaction。
+
+---
+
 # Foam 03 · 整体连续形变与材料辨识
 
 ## 运行展示页面
 
-下载 [Foam-Web-03.zip](https://github.com/Xizhe-Hao/3D_Reconstruction/releases/download/foam-web-03/Foam-Web-03.zip)，完整解压后在目录中运行 `python3 serve_demo.py`。Windows 使用 `py -3 serve_demo.py`。程序会在本机打开网页，按 Ctrl+C 退出。需要 Python 3.9+ 和支持 WebGL 2 的浏览器。详见 [启动说明](START.md)。
+下载 [Foam-Web-03.zip](https://github.com/Xizhe-Hao/3D_Reconstruction/releases/download/foam-web-03/Foam-Web-03.zip)，完整解压后在目录中运行 `python3 serve_demo.py`。Windows 使用 `py -3 serve_demo.py`。程序会在本机打开网页，按 Ctrl+C 退出。需要 Python 3.9+ 和支持 WebGL 2 的浏览器。旧版运行方式与新版相同。
 
-发布包包含统计数据、全部九组测试回放、两组四视角实拍片段和可调至 40 N 的 Playground。仓库自动生成的 Source code 压缩包只包含源码，运行展示请下载带名称的发布包。可在私有导出完成后用 `python package_web.py site Foam-Web-03.zip` 重新打包。
+发布包包含统计数据、全部九组测试回放、两组四视角实拍片段和可调至 40 N 的 Playground。仓库自动生成的 Source code 压缩包只包含源码，运行展示请下载带名称的发布包。Foam 03 的打包脚本见 foam-web-03 标签。
 
 | 测试回放 · MPM 节点 | Playground · 物质点 |
 |---|---|

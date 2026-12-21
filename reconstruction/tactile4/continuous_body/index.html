@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>海绵数字孪生 · Foam 03</title>
+    <title>海绵数字孪生 · Foam 04</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./dashboard.css" />
     <script type="importmap">
@@ -33,7 +33,7 @@
           </svg>
           <div>
             <h1>海绵数字孪生</h1>
-            <small>FOAM LAB / 03</small>
+            <small>FOAM LAB / 04</small>
           </div>
         </div>
         <nav>
@@ -54,8 +54,34 @@
         </div>
         <div class="panel stats">
           <div id="specs"></div>
-          <div class="scroll"><table id="errors"></table></div>
-          <p id="explain"></p>
+          <div class="line overview">
+            <h3>接触定位与三维重建 · mm</h3>
+            <select id="split" aria-label="统计集合">
+              <option value="test">测试集 · 5 个位置</option>
+              <option value="val">验证集 · 3 个位置</option>
+              <option value="train">训练集 · 15 个位置</option>
+            </select>
+          </div>
+          <div class="scroll"><table id="compare"></table></div>
+          <p id="definition"></p>
+          <details>
+            <summary>三维误差怎么计算</summary>
+            <p>
+              将预测贴片输入统一的材质模型，计算整个海绵的 MPM
+              位移。以空载表面为参考，在四视角深度可见的顶面和侧壁每 4 mm
+              采样。三维误差是两个表面点集之间双向最近邻欧氏距离的均值，未叠加神经网络残差。遮挡、底部与内部无真值。侧壁可仅有一个相机支持。
+            </p>
+            <p id="coverage"></p>
+            <p>
+              已知落点没有定位误差。预测模式按同一段固定装夹的触觉历史估计中心，双头取两头的中点。未知压头模式不输入压头或位置，类别来自训练中出现过的
+              11 种压头。海绵类型及静态边界已知。
+            </p>
+          </details>
+          <details>
+            <summary>对照原方案 · 已知压头和位置，加外围残差校正</summary>
+            <div class="scroll"><table id="errors"></table></div>
+            <p id="explain"></p>
+          </details>
           <details>
             <summary>材质参数与独立物理解算</summary>
             <div class="scroll"><table id="fit"></table></div>
@@ -68,6 +94,16 @@
           <h2>测试集重建</h2>
           <select id="session" aria-label="测试记录"></select
           ><span id="range"></span>
+        </div>
+        <div class="protocol">
+          <div class="switch" id="protocol">
+            <button data-method="known">压头与位置均已知</button
+            ><button data-method="posed">已知压头 · 预测位置</button
+            ><button data-method="blind" class="active">
+              未知压头 · 预测位置
+            </button>
+          </div>
+          <span id="estimate"></span>
         </div>
         <div class="replay">
           <article class="panel viewer">
@@ -92,11 +128,7 @@
             </div>
             <div class="line small">
               <label
-                ><input
-                  id="boundary"
-                  type="checkbox"
-                  checked
-                />名义接触线</label
+                ><input id="boundary" type="checkbox" checked />接触轮廓</label
               ><label><input id="tip" type="checkbox" />显示压头</label
               ><span id="source"></span>
             </div>
@@ -115,7 +147,9 @@
                 触觉变化 · ADC
               </div>
             </div>
-            <p>灰色为遮挡或无观测。白线标出名义压头范围。</p>
+            <p>
+              灰色为遮挡或无观测。白线为各图对应的压头轮廓，橙色十字为名义中心，蓝色标记为预测中心。
+            </p>
             <div class="line compact">
               <h3 id="sideTitle">同步实拍</h3>
               <select id="camera" aria-label="相机"></select

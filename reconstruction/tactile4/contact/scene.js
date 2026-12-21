@@ -26,13 +26,28 @@ export function sample(a, n, i, j) {
 export function tips(n, [x, y]) {
   const id = n.split("_")[1];
   if (id === "A1") return [{ x, y, w: 35, h: 10 }];
+  if (id === "A2") return [{ x, y, w: 18.7, h: 18.7 }];
   if (id.startsWith("D"))
     return [-1, 1].map((s) => ({
-      x: x + s * (id === "D1" ? 10.75 : 32.25),
+      x: x + s * { D1: 10.75, D2: 21.5, D3: 32.25 }[id],
       y,
       r: 7.5,
     }));
-  return [{ x, y, r: id === "B4" ? 22.5 : 15 }];
+  return [
+    {
+      x,
+      y,
+      r:
+        {
+          B1: 7.5,
+          B2: 10.55,
+          B3: 15,
+          B4: 22.5,
+          C1: 10.55,
+          A3: 28.4 / Math.sqrt(3),
+        }[id] ?? 15,
+    },
+  ];
 }
 export function outline(p, i) {
   if (p.r)
@@ -190,6 +205,14 @@ export function create(el) {
       }),
     );
     layer.add(mesh);
+    setTools(n, xy);
+    points = createNodeCloud(rec.axes);
+    layer.add(points);
+    move(mode);
+  }
+  let currentType;
+  function setTools(n, xy) {
+    currentType = n;
     tools = tips(n, xy).map((p) => {
       const shape = p.r
         ? new T.CylinderGeometry(p.r, p.r, 40, 64).rotateX(Math.PI / 2)
@@ -216,11 +239,36 @@ export function create(el) {
       layer.add(rod, line);
       return { p, rod, line };
     });
-    points = createNodeCloud(rec.axes);
-    layer.add(points);
-    move(mode);
   }
-  function render({ patch, outer, edge, mpm, rec, view, show, tool, known }) {
+  function setPose(pose) {
+    xy = pose.xy;
+    if (currentType !== pose.name) {
+      for (const { rod, line } of tools)
+        for (const obj of [rod, line]) {
+          layer.remove(obj);
+          obj.geometry.dispose();
+          obj.material.dispose();
+        }
+      setTools(pose.name, xy);
+    } else {
+      tips(pose.name, xy).forEach((p, i) => {
+        tools[i].p = p;
+      });
+    }
+  }
+  function render({
+    patch,
+    outer,
+    edge,
+    mpm,
+    rec,
+    view,
+    show,
+    tool,
+    known,
+    pose,
+  }) {
+    if (pose) setPose(pose);
     const { axes } = rec,
       cloud = view === "particles",
       photo = view === "photo";

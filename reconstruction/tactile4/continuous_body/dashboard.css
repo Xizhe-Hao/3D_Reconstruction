@@ -557,3 +557,70 @@ video {
     font-size: 11px;
   }
 }
+.overview {
+  padding: 0 0 8px;
+}
+.protocol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+#compare td:first-child {
+  font-weight: 600;
+}
+#compare td:last-child,
+#compare th:last-child {
+  background: #e7f6ef;
+  font-weight: 700;
+}
+#compare tr.focus {
+  background: #f1f9f5;
+}
+#compare tr.focus td:first-child {
+  color: var(--teal);
+  box-shadow: inset 3px 0 var(--teal);
+}
+#estimate {
+  font-size: 13px;
+}
+#definition {
+  margin: 8px 0 10px;
+}
+.readings {
+  flex-wrap: wrap;
+}
+.readings span:last-child b {
+  color: var(--teal);
+}
+@media (max-width: 850px) {
+  .protocol {
+    gap: 6px;
+  }
+  .protocol .switch {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .protocol button {
+    white-space: normal;
+    flex: 1;
+    font-size: 12px;
+  }
+  .readings span {
+    min-width: 27%;
+  }
+  #compare th:first-child,
+  #compare td:first-child {
+    position: sticky;
+    left: 0;
+    background: #f6faf8;
+  }
+  .overview {
+    flex-wrap: wrap;
+  }
+  .overview h3 {
+    font-size: 13px;
+  }
+}

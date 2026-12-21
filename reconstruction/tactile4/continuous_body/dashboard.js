@@ -10,11 +10,83 @@ const read = async (path) => (await get(path + ".json")).json();
 const [metrics, cases, scans, media] = await Promise.all(
   ["metrics", "cases", "scans", "data"].map(read),
 );
+const comparison = await read("comparison");
+let protocol = "blind",
+  filterActive = true,
+  poseNow;
+const labels = {
+  known: "压头与位置已知",
+  posed: "已知压头 · 估位置",
+  blind: "未知压头 · 估位置",
+};
 const chosen = metrics.chosen;
 const fmt = (v, k = 3) => (v == null || !isFinite(v) ? "—" : v.toFixed(k));
 const header = (labels) =>
   "<tr>" + labels.map((t) => "<th>" + t + "</th>").join("") + "</tr>";
 function stats(active) {
+  filterActive = active;
+  const part = $("split").value;
+  const cmp = comparison[part];
+  const pct = (x) => (100 * x).toFixed(1) + "%";
+  const suffix = active ? "_loaded" : "";
+  const cell = (v) =>
+    '<td class="' + (v < 1 ? "good" : "warn") + '">' + fmt(v) + "</td>";
+  $("compare").innerHTML =
+    header([
+      "条件",
+      "压头准确率",
+      "中心距离",
+      "10 mm 内",
+      "贴片 MAE",
+      "凹陷 MAE",
+      "外围 MAE",
+      "轮廓 MAE",
+      "3D 距离",
+    ]) +
+    Object.entries(labels)
+      .map(([key, title]) => {
+        const m = cmp[key];
+        return (
+          '<tr class="' +
+          (key === protocol ? "focus" : "") +
+          '"><td>' +
+          title +
+          "</td><td>" +
+          (key === "blind" ? pct(m.accuracy) : "给定") +
+          "</td><td>" +
+          (key === "known" ? "给定" : fmt(m.position, 2)) +
+          "</td><td>" +
+          (key === "known" ? "—" : pct(m.within10)) +
+          "</td>" +
+          [
+            m[active ? "loaded" : "all"],
+            m[active ? "active" : "dent"],
+            m["outer" + suffix],
+            m["edge" + suffix],
+            m["chamfer" + suffix],
+          ]
+            .map(cell)
+            .join("") +
+          "</tr>"
+        );
+      })
+      .join("");
+  const r = cmp.blind;
+  $("definition").textContent =
+    "中心距离为平面欧氏误差，定位和分类只统计加载帧。中心误差 P90 为 " +
+    fmt(r.p90, 2) +
+    " mm，5 mm 内占 " +
+    pct(r.within5) +
+    "。重建统计 " +
+    metrics[part][active ? "loaded" : "frames"].toLocaleString("en-US") +
+    " 帧，位置等权。";
+  $("coverage").textContent =
+    "当前集合每帧平均覆盖顶面 " +
+    fmt(r["top_points" + suffix], 0) +
+    " 点、侧壁 " +
+    fmt(r["side_points" + suffix], 0) +
+    " 点。P90 为各组分位数按位置等权后的均值。";
+
   $("loaded").classList.toggle("active", active);
   $("all").classList.toggle("active", !active);
   const parts = [
@@ -36,10 +108,15 @@ function stats(active) {
         ),
       )
       .join("") +
-    spec("单模型", (c.tcn + c.top + c.outer + c.edge).toLocaleString("en-US")) +
+    spec("定位与分类", comparison.locator.params.toLocaleString("en-US")) +
     spec(
-      "三模型集成参数",
-      ((c.tcn + c.top + c.outer + c.edge) * 3).toLocaleString("en-US"),
+      "当前集成参数",
+      (
+        (c.tcn +
+          c.top +
+          (protocol === "known" ? 0 : comparison.locator.params)) *
+        3
+      ).toLocaleString("en-US"),
     );
   const suf = active ? "_loaded" : "";
   $("errors").innerHTML =
@@ -130,12 +207,12 @@ function stats(active) {
     fmt(old.force) +
     " → " +
     fmt(fit.force) +
-    " N。主表使用 MPM 加神经网络残差校正。尺寸为训练组空载包围框中位数。泊松比达到搜索下限，仅代表当前等效模型。";
+    " N。主表的外围、轮廓与 3D 距离均来自独立 MPM。尺寸为训练组空载包围框中位数。泊松比达到搜索下限，仅代表当前等效模型。";
 }
 $("loaded").onclick = () => stats(true);
 $("all").onclick = () => stats(false);
 stats(true);
-
+$("split").onchange = () => stats(filterActive);
 const scene = create($("stage"));
 const types = {
   A1: "矩形 35 × 10",
@@ -191,7 +268,9 @@ function heat(id, v) {
   g.strokeStyle = "white";
   g.lineWidth = 1.4;
   if ($("boundary").checked)
-    for (const p of tips(name, rec.xy)) {
+    for (const p of id === "prediction"
+      ? tips(poseNow.name, poseNow.xy)
+      : tips(name, rec.xy)) {
       g.beginPath();
       for (let i = 0; i <= 96; i++) {
         const [x, y] = outline(p, i / 96);
@@ -199,6 +278,40 @@ function heat(id, v) {
       }
       g.stroke();
     }
+  if (id === "prediction" && protocol !== "known") {
+    const [tx, ty] = rec.xy,
+      [px, py] = poseNow.xy;
+    const X = (x) => ((x + 45) * w) / 90,
+      Y = (y) => ((45 - y) * h) / 90;
+    g.beginPath();
+    g.moveTo(X(px), Y(py));
+    g.lineTo(X(tx), Y(ty));
+    g.strokeStyle = "#183d48";
+    g.lineWidth = 1;
+    g.stroke();
+    g.beginPath();
+    g.arc(X(px), Y(py), 4, 0, Math.PI * 2);
+    g.fillStyle = "#154486";
+    g.fill();
+    g.strokeStyle = "white";
+    g.stroke();
+  }
+  if (id === "observed" || protocol !== "known") {
+    const [tx, ty] = rec.xy,
+      x = ((tx + 45) * w) / 90,
+      y = ((45 - ty) * h) / 90;
+    g.beginPath();
+    g.moveTo(x - 5, y);
+    g.lineTo(x + 5, y);
+    g.moveTo(x, y - 5);
+    g.lineTo(x, y + 5);
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 4;
+    g.stroke();
+    g.strokeStyle = "#e56918";
+    g.lineWidth = 2;
+    g.stroke();
+  }
 }
 function graph(id, lines, low, high, labels, xs, marker) {
   const { g, w, h } = context(id),
@@ -247,7 +360,9 @@ function graph(id, lines, low, high, labels, xs, marker) {
     g.fillRect(x(marker) - 1, 3, 2, h - 22);
   }
 }
-let rec,
+let extra,
+  prediction,
+  rec,
   name,
   bin,
   volume,
@@ -272,9 +387,9 @@ const time = (t) =>
     .toString()
     .padStart(2, "0");
 function fetchFrame(key, i) {
-  const [offset, len, scale] = rec.index[key];
+  const [offset, len, scale] = prediction.index[key] ?? rec.index[key];
   const start = offset + i * len;
-  const source = key === "disp" ? volume : bin;
+  const source = prediction.index[key] ? extra : key === "disp" ? volume : bin;
   const a = new Float32Array(len);
   for (let j = 0; j < len; j++) {
     const v = source[start + j];
@@ -353,7 +468,12 @@ function redraw(force = false) {
     return v;
   };
   const cloud = view === "particles" && volume;
+  const type = comparison.tools[prediction.tool[m]];
+  poseNow = { name: "pred_" + type, xy: prediction.xy[m] };
+  const est = protocol !== "known";
+  const dist = Math.hypot(rec.xy[0] - poseNow.xy[0], rec.xy[1] - poseNow.xy[1]);
   scene.render({
+    pose: poseNow,
     patch: blend("p"),
     outer: blend("outer"),
     edge: blend("edge"),
@@ -367,6 +487,27 @@ function redraw(force = false) {
   $("scrub").value = pos;
   if (m === prev && !force) return;
   prev = m;
+  $("case").textContent =
+    "海绵 " +
+    name[0] +
+    " · " +
+    (protocol === "blind" ? "预测压头 " : "给定压头 ") +
+    type;
+  $("coord").textContent =
+    (est ? "预测中心 " : "给定中心 ") +
+    poseNow.xy.map((q) => fmt(q, 1)).join(", ") +
+    " mm";
+  $("estimate").textContent =
+    "名义 " +
+    name.split("_")[1] +
+    " (" +
+    rec.xy.join(", ") +
+    ") mm　" +
+    (est
+      ? rec.f[m] > 1
+        ? "中心误差 " + fmt(dist, 2) + " mm"
+        : "当前帧不计定位"
+      : "位置由实验提供");
   const p = fetchFrame("p", m),
     y = fetchFrame("y", m),
     v = fetchFrame("edge", m),
@@ -398,6 +539,7 @@ function redraw(force = false) {
     ["贴片 MAE · mm", rec.error[m]],
     ["外围 MAE · mm", rec.outer[m]],
     ["轮廓 MAE · mm", rec.edge[m]],
+    ["3D 距离 · mm", prediction.geom[m]],
   ]
     .map(([k, x]) => "<span>" + k + "<b>" + fmt(x, 2) + "</b></span>")
     .join("");
@@ -480,10 +622,11 @@ async function mode(k) {
     }
   }
 }
-async function load() {
+async function load(keepTime = false) {
   pause();
   const id = ++token,
     n = $("session").value;
+  const saved = keepTime && name === n ? pos : null;
   rec = null;
   mpmJob = null;
   volume = null;
@@ -491,18 +634,29 @@ async function load() {
   $("play").disabled = true;
   $("case").textContent = "载入连续帧…";
   $("status").textContent = "";
-  const [data, h, w, tex] = await Promise.all([
+  const [data, h, w, tex, modelData] = await Promise.all([
     unzip(n + ".seq"),
     get(n + "-height.f32").then((x) => x.arrayBuffer()),
     get(n + "-wall.f32").then((x) => x.arrayBuffer()),
     new TextureLoader().loadAsync(n + "-albedo.png"),
+    unzip(n + "." + protocol + ".motion"),
   ]);
   if (id !== token) {
     tex.dispose();
     return;
   }
   name = n;
-  rec = cases[n];
+  prediction = comparison.replay[n][protocol];
+  extra = modelData;
+  rec = {
+    ...cases[n],
+    max: prediction.max,
+    error: prediction.error,
+    outer: prediction.outer,
+    edge: prediction.edge,
+    reaction: prediction.reaction,
+  };
+  if (prediction.index.disp) volume = extra;
   bin = data;
   scene.build(n, rec, scans[n], new Float32Array(h), new Float32Array(w), tex);
   $("case").textContent =
@@ -510,9 +664,9 @@ async function load() {
   $("coord").textContent = "X " + rec.xy[0] + "　Y " + rec.xy[1] + " mm";
   $("range").textContent =
     "本组加载 MAE　贴片 " +
-    fmt(metrics.perCase[n].surface.loaded) +
-    "　全顶面 " +
-    fmt(metrics.perCase[n][chosen].height_loaded) +
+    fmt(comparison.cases[n][protocol].loaded) +
+    "　3D " +
+    fmt(comparison.cases[n][protocol].chamfer_loaded) +
     " mm";
   const slider = $("scrub");
   slider.min = rec.t[0];
@@ -533,7 +687,7 @@ async function load() {
       .filter((i) => i >= 0);
     m = available.reduce((a, b) => (rec.f[a] > rec.f[b] ? a : b));
   }
-  pos = rec.t[m];
+  pos = saved ?? rec.t[m];
   prev = -1;
   $("play").disabled = false;
   await mode(view);
@@ -569,6 +723,15 @@ window.addEventListener("resize", () => redraw(true));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) pause();
 });
+for (const button of document.querySelectorAll("[data-method]"))
+  button.onclick = () => {
+    if (button.dataset.method === protocol) return;
+    protocol = button.dataset.method;
+    for (const b of document.querySelectorAll("[data-method]"))
+      b.classList.toggle("active", b === button);
+    stats(filterActive);
+    load(true).catch(error);
+  };
 $("session").value = "B_A1_r2-right";
 await load().catch(error);
 if (location.hash === "#test") $("test").scrollIntoView();

@@ -70,7 +70,7 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parent / "site"
     if not (root / "cases.json").is_file():
         parser.error(
-            "Download and extract Foam-Web-03.zip, which includes site/cases.json."
+            "Download and extract Foam-Web-04.zip, which includes site/cases.json."
         )
     with ThreadingHTTPServer(
         ("127.0.0.1", args.port), partial(DemoHandler, directory=str(root))

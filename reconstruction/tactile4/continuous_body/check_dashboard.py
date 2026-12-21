@@ -24,7 +24,7 @@ with sync_playwright() as p:
         lambda m: print(m.text[:180], flush=True) if m.type == "error" else None,
     )
     page.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
-    page.goto(os.environ.get("BODY_URL", "http://127.0.0.1:8765/body/"))
+    page.goto(os.environ.get("BODY_URL", "http://127.0.0.1:8765/blind/"))
     page.wait_for_function(
         "document.querySelector('#film').readyState===4&&!document.querySelector('#film').seeking"
     )
@@ -47,6 +47,16 @@ with sync_playwright() as p:
       return info;
     }""")
     assert node_info == [True, 12, 3.4]
+    assert page.locator("#compare tr").count() == 4
+    for split in ["train", "val", "test"]:
+        page.select_option("#split", split)
+    last = page.locator("#frame").inner_text()
+    for mode in ["known", "posed", "blind"]:
+        page.click(f'[data-method="{mode}"]')
+        page.wait_for_function("!document.querySelector('#play').disabled")
+        assert last == page.locator("#frame").inner_text()
+        assert "3D" in page.locator("#values").inner_text()
+        assert ("给定中心" in page.locator("#coord").inner_text()) == (mode == "known")
     page.click("#all")
     page.click("#loaded")
     page.click("#play")

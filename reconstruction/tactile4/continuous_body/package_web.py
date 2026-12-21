@@ -16,6 +16,7 @@ def files(site):
         "material.js",
         "scene.js",
         "metrics.json",
+        "comparison.json",
         "cases.json",
         "scans.json",
         "volume.json",
@@ -35,7 +36,16 @@ def files(site):
     cases = json.loads((site / "cases.json").read_text())
     clips = json.loads((site / "data.json").read_text())["clips"]
     for n in cases:
-        for s in ("-albedo.png", "-height.f32", "-wall.f32", ".seq", ".mpm"):
+        for s in (
+            "-albedo.png",
+            "-height.f32",
+            "-wall.f32",
+            ".seq",
+            ".mpm",
+            ".known.motion",
+            ".posed.motion",
+            ".blind.motion",
+        ):
             result.add(n + s)
     for c in clips:
         if c["name"] not in cases:
@@ -64,9 +74,9 @@ def package(site, output):
         output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3
     ) as archive:
         for s in paths:
-            archive.write(site / s, "Foam-Web-03/site/" + s)
-        archive.write(HERE / "serve_demo.py", "Foam-Web-03/serve_demo.py")
-        archive.write(HERE / "START.md", "Foam-Web-03/START.md")
+            archive.write(site / s, "Foam-Web-04/site/" + s)
+        archive.write(HERE / "serve_demo.py", "Foam-Web-04/serve_demo.py")
+        archive.write(HERE / "START.md", "Foam-Web-04/START.md")
     print(len(paths), "site files,", output.stat().st_size, "bytes")
 
 
