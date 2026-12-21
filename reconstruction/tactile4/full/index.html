@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>海绵数字孪生 · 跨位置实验</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./report.css"></head>
+<body><main>
+<header><div class="brand"><i></i><div><h1>海绵数字孪生</h1><small>TACTILE LAB　/　FULL 01</small></div></div>
+<nav><a href="#metrics">跨位置评估</a><a href="#body">材料拟合</a><a href="./replay/">三维回放 ↗</a><a class="primary" href="./replay/play/">自由按压 ↗</a></nav></header>
+<p id="error" role="alert"></p>
+<div class="kpis" id="kpis"></div>
+<section id="explorer">
+<div class="row"><div><h2>深度观测与触觉重建</h2><p>选择留出记录和模型，拖动载荷曲线检查不同按压时刻。</p></div>
+<div class="group"><select id="trial" aria-label="留出记录"></select><select id="model" aria-label="模型"></select></div></div>
+<div class="maps">
+<figure><figcaption>四路深度融合<span id="coverage"></span></figcaption><canvas id="gt" width="450" height="450"></canvas></figure>
+<figure><figcaption>触觉预测<span id="peak"></span></figcaption><canvas id="pred" width="450" height="450"></canvas></figure>
+<figure><figcaption>绝对误差<span id="mae"></span></figcaption><canvas id="diff" width="450" height="450"></canvas></figure>
+<div class="profile"><div class="row"><b>横截面</b><span id="section"></span></div><canvas id="curve"></canvas><div class="group tiny"><span class="green">━ 深度</span><span class="red">━ 预测</span></div><p>移动指针或触摸热图选择截面。灰格为遮挡或深度证据不足，未参与评分。</p><p id="summary"></p></div>
+</div>
+<div class="row keys"><span>下陷　0 <i class="grad"></i> 20+ mm</span><span>误差　0 <i class="grad er"></i> 5+ mm</span><span>方格间距 2 mm · 贴片覆盖 88 × 88 mm</span></div>
+<div class="time"><button id="play">▶ 播放</button><input id="seek" type="range" value="0" min="0" max="1" aria-label="回放时刻"><output id="frame"></output><button id="max">峰值帧</button></div>
+<canvas id="force"></canvas><div class="row tiny"><span>实测载荷 · N &nbsp; / &nbsp; 仅作对照</span><span id="loc"></span></div>
+</section>
+<section id="metrics">
+<div class="row"><div><h2>跨位置泛化</h2><p>9 组测试记录，5 个未见位置。点击模型行切换上方预测。</p></div><select id="scope" aria-label="聚合方式"><option value="by_position">按位置等权</option><option value="pooled">合并全部格点</option></select></div>
+<div class="scroll"><table><thead><tr><th>方案</th><th>可见区</th><th>按压期间</th><th>凹陷区</th><th>凹陷 P90</th><th>凹陷 ≤ 1 mm</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p class="note" id="choice"></p>
+<p class="note">单位为 mm。按压期间只统计实测力超过 1 N 的帧。凹陷区取观测下陷超过 1 mm 的格点，覆盖加载和回弹。位置等权模式先求每组统计量，同位置的不同材料取平均，再对位置取平均。该模式的 P90 是分组分位数均值。</p>
+<details><summary>展开各位置结果与训练波动</summary><div class="scroll"><table><thead><tr><th>留出记录</th><th>有效时刻</th><th>按压期间</th><th>凹陷区</th><th>凹陷 P90</th><th>凹陷 ≤ 1 mm</th></tr></thead><tbody id="sessions"></tbody></table></div><p id="seeds" class="note"></p></details>
+</section>
+<section id="body"><div class="row"><div><h2>整体形变与力学标定</h2><p id="bodyNote"></p></div><a class="btn" href="./replay/">打开三维剖面 ↗</a></div>
+<div id="materials"></div><div class="scroll"><table><thead><tr><th>驱动方案</th><th>外围下陷 MAE</th><th>边缘内收 MAE</th><th>平均内收</th><th>反力 MAE</th></tr></thead><tbody id="mechanics"></tbody></table></div>
+<p class="note" id="edge"></p>
+<p class="note">位移单位 mm，法向力单位 N。内收正值表示向内。边缘估计来自可见侧壁轮廓，可能受遮挡与滑移影响。加入实测力后，反力误差仅表示约束一致性。深度驱动使用真实可见表面和补全的接触区，用于诊断材料模型。参数是贴膜、海绵和支撑的等效结果。</p></section>
+<section><h2>数据与质量检查</h2><p class="note" id="qc"></p><p class="note">重建处理完整深度序列。表面评分使用全部合格时刻。此页为减少传输每 12 个合格时刻抽取一帧，另含最大载荷帧，图像显示分辨率为 0.1 mm。测试位置曾用于前期展示，需额外新位置做独立确认。</p><div class="row"><a class="btn" download href="./material.csv">下载物理对照 CSV ↓</a><a class="btn" download href="./results.csv">下载模型指标 CSV ↓</a><a class="btn" download href="./report.json">下载评估明细 JSON ↓</a></div></section>
+</main><script type="module" src="./report.js"></script></body></html>
