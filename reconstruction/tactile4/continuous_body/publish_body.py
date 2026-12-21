@@ -14,6 +14,7 @@ from evaluate_body import predict
 from signals_body import axes, meta
 
 OUT = Path("site")
+SOURCE = Path(__file__).resolve().parent.parent
 CONTACT = Path(os.environ["PRE"]) / "site"
 FULL = Path(os.environ["REF"]) / "site/replay"
 
@@ -25,7 +26,7 @@ def dump(name, obj):
 def static():
     for dirname in ["vendor", "play"]:
         shutil.copytree(FULL / dirname, OUT / dirname, dirs_exist_ok=True)
-    shutil.copy(FULL / "material.js", OUT)
+    shutil.copy(SOURCE / "foam/material.js", OUT)
     scans = json.loads((CONTACT / "scans.json").read_text())
     names = [n for n, r in meta().items() if r["part"] == "test"]
     dump("scans.json", {n: scans[n] for n in names})
@@ -51,7 +52,7 @@ def static():
     dump("volume.json", volume)
     dump("data.json", {"clips": clips})
     # Reuse the verified mesh and orbit controls. Reduce tessellation for continuous playback.
-    scene = (Path(os.environ["PRE"]) / "src/scene.js").read_text()
+    scene = (SOURCE / "contact/scene.js").read_text()
     scene = (
         scene.replace("na = 512", "na = 256")
         .replace("nr = 134", "nr = 96")

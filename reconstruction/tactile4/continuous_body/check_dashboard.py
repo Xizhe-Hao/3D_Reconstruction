@@ -39,6 +39,14 @@ with sync_playwright() as p:
     assert not errors and page.locator("#errors tr").count() == 4
     assert page.locator("#film").evaluate("(el)=>el.readyState>=2")
     assert page.locator("#session option").count() == 9
+    node_info = page.evaluate("""async () => {
+      const {createNodeCloud} = await import('./scene.js');
+      const nodes = createNodeCloud([[0,10], [0,10,20], [0,10]]);
+      const info = [nodes.isInstancedMesh, nodes.count, nodes.geometry.parameters.radius];
+      nodes.geometry.dispose(); nodes.material.dispose(); nodes.dispose();
+      return info;
+    }""")
+    assert node_info == [True, 12, 3.4]
     page.click("#all")
     page.click("#loaded")
     page.click("#play")
@@ -54,6 +62,10 @@ with sync_playwright() as p:
     page.wait_for_function(
         "document.querySelector('#source').textContent.includes('独立')"
     )
+    page.click("#home")
+    page.locator("#stage").screenshot(path="/tmp/body-nodes.png")
+    page.click("#zoom")
+    page.locator("#stage").screenshot(path="/tmp/body-detail.png")
     page.click("#shade")
     for n in page.locator("#session option").evaluate_all("els=>els.map(e=>e.value)"):
         page.select_option("#session", n)
@@ -75,6 +87,23 @@ with sync_playwright() as p:
     page.wait_for_function(
         "document.querySelector('#press')&&!document.querySelector('#press').disabled"
     )
+    radius = page.evaluate("""async () => {
+      const {materialPoints} = await import('../material.js');
+      const d = {gridData:new Int16Array(24)};
+      const m = {x:[0,10],y:[0,10],z:[-10,0],particles:8,frames:1,net:d,phys:d,
+        scan:{size:2,rad:[1],wall:new Float32Array(84),z:new Float32Array(4)}};
+      const points = materialPoints(m);
+      points.update(0,'net',-100,100);
+      const radius=points.inst.instanceMatrix.array[0];
+      points.inst.geometry.dispose(); points.inst.material.dispose();points.inst.dispose();
+      return radius;
+    }""")
+    assert abs(radius - 2.4) < 1e-5
+    page.click("#cloud")
+    page.locator("#stage").screenshot(path="/tmp/body-particles.png")
+    page.click("#slice")
+    page.locator("#stage").screenshot(path="/tmp/body-slice.png")
+    page.click("#photo")
     for mat in ["A", "B"]:
         page.select_option("#sponge", mat)
         page.wait_for_function("!document.querySelector('#press').disabled")

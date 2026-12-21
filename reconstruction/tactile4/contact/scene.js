@@ -46,6 +46,21 @@ export function outline(p, i) {
     p.y + ((y[j] * (1 - u) + u * y[j + 1]) * p.h) / 2,
   ];
 }
+export function createNodeCloud(axes) {
+  // The grid is in mm. Use a physical radius so zoom and camera angle
+  // remain consistent, independent of display pixel density.
+  const countNodes = axes.reduce((count, axis) => count * axis.length, 1);
+  const points = new T.InstancedMesh(
+    new T.SphereGeometry(3.4, 12, 8),
+    new T.MeshStandardMaterial({ roughness: 0.65, metalness: 0.03 }),
+    countNodes,
+  );
+  points.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  points.frustumCulled = false;
+  points.visible = false;
+  return points;
+}
+
 export function create(el) {
   const r = new T.WebGLRenderer({ antialias: true, alpha: true });
   el.append(r.domElement);
@@ -79,14 +94,14 @@ export function create(el) {
     controls.target.set(
       full ? 0 : xy[0],
       full ? 0 : xy[1],
-      full ? -H * 0.35 : -5,
+      full ? -H * 0.6 : -5,
     );
     cam.position
       .copy(controls.target)
       .addScaledVector(
         new T.Vector3(
           ...(full
-            ? [162, -265, 278]
+            ? [180, -294, 309]
             : top
               ? [0, -0.001, 191]
               : [38, -112, 127]),
@@ -106,6 +121,7 @@ export function create(el) {
   new ResizeObserver(size).observe(el);
   size();
   let mesh, points, tools, base, tex, foam;
+  const nodeMatrix = new T.Matrix4();
   const na = 512,
     nr = 134,
     nz = 20,
@@ -115,6 +131,7 @@ export function create(el) {
     H = rec.H;
     grid.position.z = -H - 0.7;
     layer.traverse((a) => {
+      if (a.isInstancedMesh) a.dispose();
       a.geometry?.dispose();
       a.material?.dispose();
     });
@@ -199,10 +216,7 @@ export function create(el) {
       layer.add(rod, line);
       return { p, rod, line };
     });
-    points = new T.Points(
-      new T.BufferGeometry(),
-      new T.PointsMaterial({ size: 3.2, vertexColors: true }),
-    );
+    points = createNodeCloud(rec.axes);
     layer.add(points);
     move(mode);
   }
@@ -226,26 +240,20 @@ export function create(el) {
       );
     }
     if (cloud) {
-      const pos = [],
-        cols = [];
-      let k = 0;
+      let k = 0,
+        index = 0;
       for (const z of axes[2])
         for (const y of axes[1])
           for (const x of axes[0]) {
             const [dx, dy, dz] = [mpm[k++], mpm[k++], mpm[k++]];
-            pos.push(x + dx, y + dy, z + dz);
-            shade(-dz, c);
-            cols.push(c.r, c.g, c.b);
+            points.setMatrixAt(
+              index,
+              nodeMatrix.makeTranslation(x + dx, y + dy, z + dz),
+            );
+            points.setColorAt(index++, shade(-dz, c));
           }
-      points.geometry.setAttribute(
-        "position",
-        new T.Float32BufferAttribute(pos, 3),
-      );
-      points.geometry.setAttribute(
-        "color",
-        new T.Float32BufferAttribute(cols, 3),
-      );
-      points.geometry.computeBoundingSphere();
+      points.instanceMatrix.needsUpdate = true;
+      points.instanceColor.needsUpdate = true;
       draw();
       return;
     }

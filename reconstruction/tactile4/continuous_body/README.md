@@ -1,5 +1,17 @@
 # Foam 03 · 整体连续形变与材料辨识
 
+## 运行展示页面
+
+下载 [Foam-Web-03.zip](https://github.com/Xizhe-Hao/3D_Reconstruction/releases/download/foam-web-03/Foam-Web-03.zip)，完整解压后在目录中运行 `python3 serve_demo.py`。Windows 使用 `py -3 serve_demo.py`。程序会在本机打开网页，按 Ctrl+C 退出。需要 Python 3.9+ 和支持 WebGL 2 的浏览器。详见 [启动说明](START.md)。
+
+发布包包含统计数据、全部九组测试回放、两组四视角实拍片段和可调至 40 N 的 Playground。仓库自动生成的 Source code 压缩包只包含源码，运行展示请下载带名称的发布包。可在私有导出完成后用 `python package_web.py site Foam-Web-03.zip` 重新打包。
+
+| 测试回放 · MPM 节点 | Playground · 物质点 |
+|---|---|
+| ![测试集体积网格](previews/nodes.png) | ![交互按压](previews/particles.png) |
+
+回放的网格节点以半径 3.4 mm 的实例化球体绘制。交互物质点的显示半径由单元几何平均边长的 19% 调整到 24%，随后仍按形变梯度变换。两项改动只影响显示。导出时，保留本仓库 continuous_body、contact 和 foam 的相邻目录关系。若把代码单独部署为 src，则把 contact/scene.js 与 foam/material.js 放到 src 的同级对应目录。
+
 ## 数据和尺寸
 
 继承 Full 01 的位置划分。训练 42 组、15 点、96,454 帧，验证 5 组、3 点、11,940 帧，测试 9 组、5 点、20,056 帧。全部 128,450 个有效触觉时刻都有外围和轮廓观测，各时刻的可见区域不同。训练组由原来的 1,007 个整体关键帧扩展到 96,454 帧。留出位置曾用于开发，不能等同于全新盲测。

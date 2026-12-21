@@ -48,7 +48,7 @@ export function materialPoints(m){
          const X=ix?u:1-u,Y=iy?v:1-v,Z=iz?w:1-w
          weights.set([((k+iz)*nx*ny+(j+iy)*nx+i+ix)*3,X*Y*Z,(2*ix-1)*Y*Z/a,(2*iy-1)*X*Z/b,(2*iz-1)*X*Y/c],5*h)
        }
-       list.push({ref,weights,radius:Math.cbrt(a*b*c)*.19})
+       list.push({ref,weights,radius:Math.cbrt(a*b*c)*.24})
     }
  }
  if(list.length!==m.particles)throw Error('求解器物质点数不一致')
