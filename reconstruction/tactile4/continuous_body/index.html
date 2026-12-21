@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>海绵数字孪生 · Foam 03</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./dashboard.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/build/three.module.js",
+          "three/addons/": "./vendor/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="identity">
+          <svg
+            width="35"
+            height="35"
+            viewBox="0 0 36 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+          >
+            <path d="M3 12l15-8 15 8-15 8zM3 18l15 8 15-8M3 24l15 8 15-8" />
+            <path d="M10 9l15 8M10 16l15-8" opacity=".65" />
+          </svg>
+          <div>
+            <h1>海绵数字孪生</h1>
+            <small>FOAM LAB / 03</small>
+          </div>
+        </div>
+        <nav>
+          <a href="#stats">统计数据</a><a href="#test">测试重建</a
+          ><a class="primary" href="./play/">Playground ↗</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="stats">
+        <div class="heading">
+          <h2>实验统计</h2>
+          <span id="counts"></span>
+          <div class="switch">
+            <button id="loaded" class="active">加载 &gt; 1 N</button
+            ><button id="all">全部时刻</button>
+          </div>
+        </div>
+        <div class="panel stats">
+          <div id="specs"></div>
+          <div class="scroll"><table id="errors"></table></div>
+          <p id="explain"></p>
+          <details>
+            <summary>材质参数与独立物理解算</summary>
+            <div class="scroll"><table id="fit"></table></div>
+            <p id="notes"></p>
+          </details>
+        </div>
+      </section>
+      <section id="test">
+        <div class="heading">
+          <h2>测试集重建</h2>
+          <select id="session" aria-label="测试记录"></select
+          ><span id="range"></span>
+        </div>
+        <div class="replay">
+          <article class="panel viewer">
+            <div class="line">
+              <h3>整块海绵</h3>
+              <div class="switch">
+                <button id="shade" class="active">下陷量</button
+                ><button id="photo">实拍纹理</button
+                ><button id="particles">MPM 节点</button>
+              </div>
+            </div>
+            <div id="stage">
+              <div class="overlay">
+                <b id="case">载入中…</b>
+                <div id="coord"></div>
+              </div>
+              <div class="tools">
+                <button id="home">全景</button><button id="zoom">特写</button
+                ><button id="top">俯视</button>
+              </div>
+              <div id="legend">0 <i></i> 20 mm</div>
+            </div>
+            <div class="line small">
+              <label
+                ><input
+                  id="boundary"
+                  type="checkbox"
+                  checked
+                />名义接触线</label
+              ><label><input id="tip" type="checkbox" />显示压头</label
+              ><span id="source"></span>
+            </div>
+            <div class="readings" id="values"></div>
+          </article>
+          <article class="panel obs">
+            <div class="line">
+              <h3>贴片表面</h3>
+              <span>88 × 88 mm</span>
+            </div>
+            <div class="maps">
+              <div><canvas id="prediction"></canvas>触觉预测</div>
+              <div><canvas id="observed"></canvas>四视角深度</div>
+              <div>
+                <div id="adc"></div>
+                触觉变化 · ADC
+              </div>
+            </div>
+            <p>灰色为遮挡或无观测。白线标出名义压头范围。</p>
+            <div class="line compact">
+              <h3 id="sideTitle">同步实拍</h3>
+              <select id="camera" aria-label="相机"></select
+              ><button id="clip">跳到实拍</button>
+            </div>
+            <div id="side">
+              <video muted playsinline preload="auto" id="film"></video
+              ><canvas id="section"></canvas>
+            </div>
+            <p id="msg"></p>
+            <div class="line compact">
+              <h3>四侧轮廓内收</h3>
+              <span class="legend"
+                ><b>━ 预测</b>　<strong>● 实测</strong>　mm</span
+              >
+            </div>
+            <canvas id="silhouette"></canvas>
+          </article>
+          <article class="panel timeline">
+            <div class="line">
+              <button class="primary" id="play" disabled>▶ 播放</button
+              ><input
+                type="range"
+                aria-label="回放时间"
+                id="scrub"
+                value="0"
+                min="0"
+                step="0.001"
+                max="1"
+              /><output id="time"></output
+              ><select aria-label="播放速度" id="speed">
+                <option value=".5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="5">5×</option>
+                <option value="10">10×</option>
+              </select>
+            </div>
+            <canvas id="trace"></canvas>
+            <div class="line compact">
+              <span class="legend"
+                ><b>━ 实测载荷</b>　<strong>━ 模拟反力</strong>　N</span
+              ><span id="frame"></span>
+            </div>
+          </article>
+        </div>
+      </section>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="./dashboard.js"></script>
+  </body>
+</html>
