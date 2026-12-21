@@ -30,7 +30,7 @@ def digest(p):
             d.update(chunk)
     return d.hexdigest()
 if target.exists():
-    if digest(target) != wanted:
+    if target.is_symlink() or target.stat().st_size != int(length) or digest(target) != wanted:
         sys.exit('Existing file differs, refusing overwrite: ' + key)
     print('OK ' + wanted, flush=True)
     sys.exit(0)
@@ -49,6 +49,8 @@ if digest(pending) != wanted:
     pending.rename(pending.with_suffix('.bad.'+str(os.getpid())))
     sys.exit('SHA-256 mismatch')
 os.link(pending, target)
+if not os.path.samefile(pending, target) or target.stat().st_size != int(length):
+    sys.exit('Final file verification failed')
 pending.unlink()
 print('OK ' + wanted, flush=True)
 """
@@ -128,13 +130,50 @@ def transfer(src, key, host, remote):
     return expected
 
 
+def fingerprint(path):
+    s = path.lstat()
+    return s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_dev, s.st_ino
+
+
+def upload_one(path, key, host, remote, stamp, cleanup):
+    remove = (
+        cleanup and path.suffix == ".zip" and key.startswith(("sessions/", "bundles/"))
+    )
+    if remove:
+        with zipfile.ZipFile(path) as z:
+            if z.testzip() is not None:
+                raise ValueError("ZIP CRC 错误，保留原件")
+    digest = transfer(path, key, host, remote)
+    if path.is_symlink() or fingerprint(path) != stamp:
+        raise OSError("上传时文件被修改，保留原件")
+    with (path.parent / "已校验.jsonl").open("a") as log:
+        log.write(
+            json.dumps(
+                dict(file=key, size=stamp[0], sha256=digest, verified=time.time())
+            )
+            + "\n"
+        )
+        log.flush()
+        os.fsync(log.fileno())
+    if remove:
+        if fingerprint(path) != stamp:
+            raise OSError("本地文件已变更")
+        path.unlink()
+        print("vePFS 已校验，已删除本地 ZIP", key, stamp[0], "字节", flush=True)
+    else:
+        print("SHA-256 一致，已存至 vePFS", key, flush=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("host")
     p.add_argument("remote")
     p.add_argument("--once", action="store_true")
+    p.add_argument("--remove-verified-zips", action="store_true")
     a = p.parse_args()
+    if a.remove_verified_zips:
+        print("已开启 ZIP 校验后删除，其他文件保留。", flush=True)
     root = a.folder.resolve()
     os.umask(0o077)
     lock = (root / ".watch.lock").open("a")
@@ -164,24 +203,11 @@ def main():
                     noticed.add(path.name)
                 continue
             try:
-                stamp = path.stat().st_size, path.stat().st_mtime_ns
+                stamp = fingerprint(path)
                 if done.get(key) == stamp:
                     continue
-                digest = transfer(path, key, a.host, a.remote)
+                upload_one(path, key, a.host, a.remote, stamp, a.remove_verified_zips)
                 done[key] = stamp
-                with (root / "已校验.jsonl").open("a") as log:
-                    log.write(
-                        json.dumps(
-                            dict(
-                                file=key,
-                                size=stamp[0],
-                                sha256=digest,
-                                verified=time.time(),
-                            )
-                        )
-                        + "\n"
-                    )
-                print("SHA-256 一致，已存至 vePFS", key, flush=True)
             except (OSError, zipfile.BadZipFile, ValueError) as e:
                 print("稍后重试", key, e, flush=True)
                 if a.once:
@@ -195,4 +221,4 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("已停止，本地原件保留。")
+        print("已停止，未校验文件保留。")
