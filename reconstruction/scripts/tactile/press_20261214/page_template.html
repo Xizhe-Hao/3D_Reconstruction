@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>触觉重建力与形变 · press_20261214</title>
+<link rel="icon" href="data:," />
+<style>
+* { box-sizing: border-box; }
+:root { --ink: #183431; --teal: #007567; --muted: #637a76; --line: #dce6e1; --amber: #c4612d; --blue: #2a6f97; scroll-behavior: smooth; }
+body { margin: 0; background: #f3f6f4; color: var(--ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-variant-numeric: tabular-nums; }
+.wrap { width: min(1360px, 95%); margin: auto; }
+header { background: #fff; border-bottom: 1px solid var(--line); }
+header .wrap, .identity, nav, .heading, .line, .switch, .tools, .readings { display: flex; align-items: center; gap: 12px; }
+header .wrap, .line { justify-content: space-between; }
+header .wrap { min-height: 76px; }
+.identity svg { color: var(--teal); }
+h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: .02em; }
+h1 { font-size: 20px; } h2 { font-size: 18px; } h3 { font-size: 15px; }
+small { color: var(--teal); font: 650 10px system-ui; letter-spacing: .2em; }
+button, a, select { font: inherit; font-size: 13px; color: inherit; border: 1px solid var(--line); background: #fff; cursor: pointer; text-decoration: none; padding: 6px 12px; border-radius: 8px; transition: background .16s; white-space: nowrap; }
+nav a { border: none; font-weight: 550; }
+button:hover, a:hover, .switch button:hover { color: var(--teal); background: #e9f5ef; }
+.primary, .switch button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+.primary:hover, .switch button.active:hover { background: #095f55; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+select { max-width: 100%; min-width: 0; }
+.heading { margin: 20px 0 10px; min-height: 37px; flex-wrap: wrap; }
+.heading .switch, #range { margin-left: auto; }
+.switch { gap: 3px; background: #e8efeb; border-radius: 9px; padding: 3px; flex-wrap: wrap; }
+.switch button { border: none; background: transparent; padding: 5px 11px; }
+span, p, label, summary, output, figcaption { font-size: 12px; color: var(--muted); }
+.panel { min-width: 0; border: 1px solid var(--line); background: #fff; border-radius: 14px; overflow: hidden; padding: 14px 16px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+th, td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; }
+td.best { color: var(--teal); font-weight: 650; }
+tr.ref td { color: var(--muted); }
+details { margin-top: 8px; } summary { cursor: pointer; }
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.card b { display: block; font-size: 22px; font-weight: 650; }
+.card i { font-style: normal; font-size: 12px; color: var(--muted); }
+.protocol { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.replay { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
+.timeline { grid-column: 1 / -1; }
+.stages { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.stage { position: relative; background: #f6f9f7; border-radius: 10px; }
+.stage canvas { width: 100%; height: 340px; display: block; cursor: grab; touch-action: none; }
+.stage b { position: absolute; left: 10px; top: 8px; font-size: 12px; font-weight: 600; }
+.tools { margin-top: 8px; flex-wrap: wrap; }
+.tools label { display: flex; align-items: center; gap: 6px; }
+#legend { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+#legend i { width: 110px; height: 9px; border-radius: 5px; background: linear-gradient(90deg, #f1f5f3, #f2c078, #c4612d, #5a1a0a); }
+.readings { margin-top: 10px; flex-wrap: wrap; gap: 8px; }
+.readings div { flex: 1 1 120px; border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; }
+.readings div b { display: block; font-size: 16px; font-weight: 650; }
+.readings div span em { font-style: normal; color: var(--teal); }
+.maps { display: grid; grid-template-columns: repeat(3, 1fr) 1.15fr; gap: 8px; margin-top: 10px; }
+.maps figure { margin: 0; text-align: center; }
+.maps canvas { width: 100%; display: block; border-radius: 8px; background: #eef2f0; }
+#adc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; aspect-ratio: 1; }
+#adc div { border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+#trace, #trace2 { width: 100%; height: 150px; display: block; cursor: pointer; }
+#trace2 { height: 120px; }
+input[type=range] { flex: 1; accent-color: var(--teal); min-width: 80px; }
+.legend b { color: var(--ink); font-weight: 600; } .legend strong { color: var(--teal); font-weight: 600; } .legend em { color: var(--amber); font-style: normal; font-weight: 600; }
+#specs { display: flex; gap: 28px; flex-wrap: wrap; margin-bottom: 10px; }
+#specs span b { color: var(--ink); font-size: 17px; font-weight: 650; margin-left: 8px; }
+td.given { color: var(--muted); font-weight: 600; } tr.focus td { background: #f1f8f4; } tr.focus td:first-child { box-shadow: inset 3px 0 var(--teal); color: var(--teal); font-weight: 650; }
+td:first-child { font-weight: 600; } .notes p { margin: 6px 0; } .notes b { color: var(--ink); }
+.mat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 8px; } .mat canvas { width: 100%; height: 300px; display: block; }
+@media (max-width: 980px) { .mat { grid-template-columns: 1fr; } }
+#status { text-align: center; padding: 14px; }
+@media (max-width: 980px) { .replay { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr 1fr; } .maps { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="identity">
+    <svg width="35" height="35" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12l15-8 15 8-15 8zM3 18l15 8 15-8M3 24l15 8 15-8" /><path d="M10 9l15 8M10 16l15-8" opacity=".65" /></svg>
+    <div><h1>触觉重建力与形变</h1><small>PRESS 20261214 / 4×4 VELOSTAT</small></div>
+  </div>
+  <nav><a href="#stats">统计数据</a><a href="#material">材质识别</a><a href="#test">回放</a></nav>
+</div></header>
+<main class="wrap">
+  <section id="stats">
+    <div class="heading">
+      <h2>实验统计</h2><span id="counts"></span>
+      <div class="switch" id="split">
+        <button data-t="newsession" class="active">新 session · 60 个</button><button data-t="newindenter">新压头 · 11 种轮流留出</button><button data-t="newsponge">新海绵 · A、B 互测</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="specs"></div>
+      <div class="line"><h3>接触定位与形变重建 · mm</h3><span id="common"></span></div>
+      <div class="scroll"><table id="compare"></table></div>
+      <div class="notes">
+        <p><b>三种条件</b>指给了模型多少已知信息。<b>压头与位置已知</b>：告诉模型压头种类和压在哪，传感器只需估计压入深度。<b>已知压头 · 估位置</b>：只告诉压头种类，位置和深度由传感器估计。<b>未知压头 · 估位置</b>：什么都不给，压头种类（11 类）、位置、深度全部由 4×4 薄膜的读数估计，这是最接近实际使用的情况。</p>
+        <p><b>各列</b>：压头准确率是按帧判断对压头种类的比例；中心距离是估计的压头中心到真实中心的距离，"10 mm 内"是该距离小于 10 mm 的帧所占比例；压入深度是估计的压头底面深度的误差。后面几列是形变图的平均绝对误差，按格子所在区域分开统计：<b>压头下方</b>（相机看不到、由压头几何写入的格子）、<b>凹陷</b>（相机实测且下陷超过 2 mm）、<b>外围</b>（相机实测且下陷不到 2 mm）、<b>过渡带</b>（前两者之间插值的格子）、<b>全图</b>（所有有标签的格子）。力是与 Mark-10 载荷相比的误差，三种条件下相同。</p>
+        <p><b>方法</b>：这里只保留效果最好的一条路线。薄膜当前读数加上过去约 6 秒的变化作为输入；训练时把薄膜和形变图一起左右、上下翻转来扩充数据；模型先估计压头中心和压入深度，再用"模板"画出形变图。模板是训练数据里围绕压头的平均形变随深度的变化。所有数值都来自没参与训练的 session，按 session 等权平均，只统计按压过程中的帧。</p>
+      </div>
+      <details><summary>对照：不用模板直接回归、不用传感器、理论上限</summary>
+        <div class="scroll"><table id="others"></table></div>
+        <p><b>直接回归</b>是另一条路线：不估位置和深度，直接从读数预测整张形变图（先把形变图压缩成 20 个主成分）。它在相机看得到的凹陷区略好，但压头下方更差，所以主表没有采用。<b>不用传感器</b>是始终输出训练数据的平均形变图。<b>上限</b>是把真实的位置和深度直接交给模板，表示这条路线在定位和深度完全准确时能达到的水平。</p>
+      </details>
+      <details><summary>标签怎么来的</summary>
+        <p>形变标签是四台 D405 深度相机融合的高度图减去按压前的高度图，4 mm 网格，海绵坐标系。压头正下方相机看不到，用压头几何和压入量（行程 − 接触行程）写入。力的标签是 Mark-10 载荷，已减去各 session 的零点偏置。</p>
+      </details>
+    </div>
+  </section>
+  <section id="material">
+    <div class="heading"><h2>材质识别 · 靠按压区分海绵 A 和 B</h2><span>A 比 B 硬约 45%：真实刚度中位数 <span id="ktrue"></span></span>
+      <div class="switch" id="mtest"><button data-t="newindenter" class="active">新压头 · 60 个 session</button><button data-t="a1position">A1 新位置 · 20 个 session</button></div></div>
+    <div class="panel">
+      <div class="cards" id="mcards"></div>
+      <div class="scroll"><table id="mtable"></table></div>
+      <div class="mat">
+        <figure style="margin:0"><canvas id="mscatter"></canvas><figcaption>每个点是一个 session：横轴真实刚度，纵轴由薄膜的动态响应直接预测的刚度（N/mm）。橙色海绵 A，蓝色海绵 B，虚线是判别阈值。</figcaption></figure>
+        <figure style="margin:0"><canvas id="mcurve"></canvas><figcaption>训练用的压头种类越多，区分 A、B 的正确率越高（被测压头始终不在训练里），曲线还没有走平。</figcaption></figure>
+      </div>
+      <div class="notes">
+        <p><b>怎么测的</b>：每次保持算一个样本。被测条件在两块海绵上的 session 都不参与训练，并且特征里不含"哪个 pad 是哪个"，避免模型靠薄膜的贴法认出海绵。按 session 判断时取该 session 所有保持的中位数。随机猜是 50%，AUC 为 0.5 表示分不开，1.0 表示完全分开。</p>
+        <p><b>四行的区别</b>：<b>静态响应</b>只用保持结束时读数的大小和分布。<b>动态响应</b>再加上加载时上升的快慢、过冲、保持期间的变化、松开 1 秒和 3 秒后的残留。<b>预测力 ÷ 预测深度</b>是先分别预测力和压入深度再相除。<b>真实力 ÷ 真实深度</b>用的是 Mark-10 和行程，不用薄膜，表示材质本身允许的区分度。</p>
+        <p><b>结论</b>：静态读数分不出材质，因为薄膜测的是压力，同样的力压在软硬不同的海绵上读数几乎一样。材质信息在时间响应里。"预测力 ÷ 预测深度"不行，是因为深度本身就是按训练海绵的平均软硬从力推出来的。目前只有两种海绵、每块只贴过一次薄膜，这些结果还不能说明对第三种海绵也成立。</p>
+      </div>
+    </div>
+  </section>
+  <section id="test">
+    <div class="heading"><h2>回放 · 未参与训练的 session</h2><select id="session" aria-label="回放记录"></select><span id="range"></span></div>
+    <div class="protocol">
+      <div class="switch" id="protocol">
+        <button data-m="known">压头与位置已知</button><button data-m="posed">已知压头 · 估位置</button><button data-m="blind" class="active">未知压头 · 估位置</button>
+      </div>
+      <span id="estimate"></span>
+    </div>
+    <div class="replay">
+      <article class="panel">
+        <div class="line"><h3>海绵表面</h3><div class="tools" style="margin:0"><button id="home">斜视</button><button id="top">俯视</button><button id="side">侧视</button></div></div>
+        <div class="stages">
+          <div class="stage"><b>触觉预测</b><canvas id="s3p"></canvas></div>
+          <div class="stage"><b>相机实测 + 压头几何</b><canvas id="s3l"></canvas></div>
+        </div>
+        <div class="tools">
+          <label>高度放大 <input id="zex" type="range" min="1" max="4" step="0.5" value="2" style="flex:0 0 90px" /><output id="zexv">2×</output></label>
+          <label><input id="mark" type="checkbox" checked />压头位置</label>
+          <div id="legend">下陷 0 <i></i> 20 mm</div>
+        </div>
+        <div class="readings" id="values"></div>
+      </article>
+      <article class="panel">
+        <div class="line"><h3>俯视图与传感器</h3><span>128 × 184 mm · 4 mm 网格</span></div>
+        <div class="maps">
+          <figure><canvas id="mp"></canvas><figcaption>触觉预测</figcaption></figure>
+          <figure><canvas id="ml"></canvas><figcaption>实测标签</figcaption></figure>
+          <figure><canvas id="me"></canvas><figcaption>预测 − 实测</figcaption></figure>
+          <figure><div id="adc"></div><figcaption>4×4 薄膜响应 · ADC</figcaption></figure>
+        </div>
+        <p>橙色十字是真实压头中心，蓝色圆圈是传感器估计的中心（位置已知时不显示）。灰色是没有标签的格子。实测图里黑色细线圈出的是用压头几何写入的区域。误差图红色表示预测得比实际浅，蓝色表示预测得比实际深，范围 ±10 mm。</p>
+        <div class="line"><h3>过压头中心的剖面</h3><span class="legend"><b>━ 实测</b>　<strong>━ 预测</strong>　mm</span></div>
+        <canvas id="cut" style="width:100%;height:150px;display:block"></canvas>
+      </article>
+      <article class="panel timeline">
+        <div class="line">
+          <button class="primary" id="play" disabled>▶ 播放</button>
+          <input type="range" aria-label="回放时间" id="scrub" value="0" min="0" step="1" max="1" /><output id="time"></output>
+          <select aria-label="播放速度" id="speed"><option value="1">1×</option><option value="2">2×</option><option value="5" selected>5×</option><option value="10">10×</option><option value="20">20×</option></select>
+        </div>
+        <canvas id="trace"></canvas>
+        <div class="line"><span class="legend"><b>━ Mark-10 载荷</b>　<strong>━ 传感器预测的力</strong>　N</span><span id="frame"></span></div>
+        <canvas id="trace2"></canvas>
+        <div class="line"><span class="legend"><b>━ 压入量（行程 − 接触行程）</b>　<strong>━ 传感器估计的压入深度</strong>　mm</span><span>灰色底为保持阶段；点击曲线跳转</span></div>
+      </article>
+    </div>
+  </section>
+  <p id="status" role="status">载入中…</p>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CONDS = [["known", "压头与位置已知"], ["posed", "已知压头 · 估位置"], ["blind", "未知压头 · 估位置"]];
+const MCOLS = [["under", "压头下方 MAE"], ["dent", "凹陷 MAE"], ["outer", "外围 MAE"], ["band", "过渡带 MAE"], ["all", "全图 MAE"]];
+const f1 = (v, d = 1) => (v == null || !isFinite(v) ? "–" : v.toFixed(d));
+const pct = (v) => (v == null || !isFinite(v) ? "–" : (100 * v).toFixed(1) + "%");
+let stats, sessions, material, cur = null, mode = "blind", frame = 0, playing = false, split = "newsession", mtest = "newindenter";
+let cam = { yaw: -0.6, el: 0.75 };
+
+// ---------- statistics
+function drawStats() {
+  const r = stats.conditions[split], G = '<td class="given">给定</td>';
+  let h = "<tr><th>条件</th><th>压头准确率</th><th>中心距离</th><th>10 mm 内</th><th>压入深度 MAE</th>" + MCOLS.map(([, n]) => `<th>${n}</th>`).join("") + "<th>力 MAE · N</th></tr>";
+  for (const [c, n] of CONDS) {
+    const m = r[c];
+    h += `<tr class="${c === "blind" ? "focus" : ""}"><td>${n}</td>` + (c === "blind" ? `<td>${split === "newindenter" ? "–" : pct(r.cls_frames)}</td>` : G) + (c === "known" ? G + "<td>–</td>" : `<td>${f1(r.centre, 2)}</td><td>${pct(r.within10)}</td>`) +
+      `<td>${f1(r.dep_err, 2)}</td>` + MCOLS.map(([k]) => `<td>${m ? f1(m[k], 2) : "–"}</td>`).join("") + `<td>${f1(r.force, 2)}</td></tr>`;
+  }
+  $("compare").innerHTML = h;
+  $("common").textContent = split === "newindenter" ? "被测压头不在训练里，没有它的模板，所以前两行为空，压头种类也无从判对" : split === "newsponge" ? "只用另一块海绵训练" : "被测 session 不参与训练";
+  const o = stats.others[split] || {}, rows = [["direct", "直接回归形变图"], ["mean", "不用传感器：平均形变图"], ["oracle", "上限：模板 + 真实位置和深度"], ["oracle_same", "上限：再用该压头的专属模板"]];
+  $("others").innerHTML = "<tr><th>对照</th><th>压头下方 MAE</th><th>凹陷 MAE</th><th>过渡带 MAE</th><th>力 MAE · N</th></tr>" +
+    rows.filter(([k]) => o[k]).map(([k, n]) => `<tr><td>${n}</td><td>${f1(o[k].written, 2)}</td><td>${f1(o[k].measured_dent, 2)}</td><td>${f1(o[k].joined, 2)}</td><td>${f1(o[k].force, 2)}</td></tr>`).join("");
+  const s = stats.spec;
+  $("specs").innerHTML = [["海绵 A 顶面", s.A], ["海绵 B 顶面", s.B], ["session", s.sessions], ["带标签的帧", s.frames.toLocaleString()], ["保持", s.holds], ["形变网格", s.grid]].map(([n, v]) => `<span>${n}<b>${v}</b></span>`).join("");
+  $("counts").textContent = "4×4 Velostat 薄膜 · 11 种压头 · 四台 D405 提供形变标签";
+}
+
+// ---------- material
+function drawMaterial() {
+  const M = material, R = M.regress, C = M.classify, T = mtest, nm = T === "newindenter" ? "all, indenter held out on both sponges" : "A1 only, position held out on both sponges";
+  const ratio = M.ratio["free | " + (T === "newindenter" ? "new indenter (held out on both sponges)" : "A1, new position (held out on both sponges)")], tru = M.ratio["true stiffness (Mark-10 force / crosshead depth)"];
+  const dyn = R["dynamic|" + T], sta = R["static|" + T];
+  $("ktrue").textContent = `A ${f1(dyn.true_A, 2)} N/mm，B ${f1(dyn.true_B, 2)} N/mm`;
+  const row = (n, cls, reg, a, b) => `<tr><td>${n}</td><td>${cls ? pct(cls.per_hold) : "–"}</td><td>${cls ? pct(cls.per_session) : "–"}</td><td>${reg ? f1(reg.auc, 2) : "–"}</td><td>${reg ? pct(reg.right != null ? reg.right : reg.accuracy) : "–"}</td><td>${a != null ? f1(a, 2) + " / " + f1(b, 2) : "–"}</td></tr>`;
+  $("mtable").innerHTML = "<tr><th>用到的信息</th><th>直接分类 · 单次保持</th><th>直接分类 · 按 session</th><th>刚度区分度 AUC</th><th>按刚度判对的 session</th><th>预测刚度 A / B · N/mm</th></tr>" +
+    row("静态响应", C["static (sensor)"][nm], sta, sta.A, sta.B) + `<tr class="focus">` + row("动态响应（上升、过冲、残留）", C["dynamic (sensor)"][nm], dyn, dyn.A, dyn.B).slice(4) +
+    row("预测力 ÷ 预测深度", null, ratio, ratio.k_pred_A, ratio.k_pred_B) + row("真实力 ÷ 真实深度（不用薄膜）", C["physics only: true force + depth"][nm], T === "newindenter" ? tru : null, T === "newindenter" ? tru.k_A : null, T === "newindenter" ? tru.k_B : null);
+  const med = M.medians;
+  $("mcards").innerHTML = [["按 session 区分 A、B", pct(C["dynamic (sensor)"][nm].per_session), "动态响应直接分类，随机为 50%"], ["刚度区分度 AUC", f1(dyn.auc, 2), "动态响应直接预测刚度"],
+    ["松开 3 秒后的残留", `${pct(med.A.rec3)} / ${pct(med.B.rec3)}`, "海绵 A / B，占保持时读数的比例"], ["同样压入约 14 mm 的力", `${f1(M.load14.reduce((s, r) => s + r.A, 0) / M.load14.length)} / ${f1(M.load14.reduce((s, r) => s + r.B, 0) / M.load14.length)} N`, "海绵 A / B，11 种压头平均"]]
+    .map(([n, v, d]) => `<div class="card"><i>${n}</i><b>${v}</b><i>${d}</i></div>`).join("");
+  { const c = $("mscatter"), [x, W, H] = fit(c), P = M.points[T], lo = 0.4, hi = 1.6, X = (v) => 44 + ((v - lo) / (hi - lo)) * (W - 58), Y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 44);
+    x.clearRect(0, 0, W, H); x.font = "11px system-ui"; x.fillStyle = "#637a76"; x.strokeStyle = "#dce6e1"; x.lineWidth = 1;
+    for (let v = 0.4; v < 1.61; v += 0.2) { x.beginPath(); x.moveTo(X(v), Y(lo)); x.lineTo(X(v), Y(hi)); x.moveTo(X(lo), Y(v)); x.lineTo(X(hi), Y(v)); x.stroke(); x.fillText(v.toFixed(1), X(v) - 8, H - 14); x.fillText(v.toFixed(1), 14, Y(v) + 4); }
+    x.fillText("真实刚度 N/mm", W - 96, H - 2); x.fillText("预测刚度", 4, 10);
+    x.strokeStyle = "#b8c4c0"; x.beginPath(); x.moveTo(X(lo), Y(lo)); x.lineTo(X(hi), Y(hi)); x.stroke();
+    x.setLineDash([5, 4]); x.strokeStyle = "#637a76"; x.beginPath(); x.moveTo(X(lo), Y(dyn.threshold)); x.lineTo(X(hi), Y(dyn.threshold)); x.stroke(); x.setLineDash([]);
+    for (const p of P) { x.beginPath(); x.arc(X(Math.min(hi, p.k)), Y(Math.min(hi, Math.max(lo, p.v))), 5, 0, 7); x.fillStyle = p.sponge === "A" ? "#c4612d" : "#2a6f97"; x.globalAlpha = 0.85; x.fill(); x.globalAlpha = 1; x.strokeStyle = "#fff"; x.stroke(); } }
+  { const c = $("mcurve"), [x, W, H] = fit(c), K = M.curve, X = (n) => 44 + ((n - 1) / 10) * (W - 58), Y = (v) => H - 30 - ((v - 0.45) / 0.4) * (H - 44);
+    x.clearRect(0, 0, W, H); x.font = "11px system-ui"; x.fillStyle = "#637a76"; x.strokeStyle = "#dce6e1"; x.lineWidth = 1;
+    for (let v = 0.5; v < 0.86; v += 0.1) { x.beginPath(); x.moveTo(X(1), Y(v)); x.lineTo(X(11), Y(v)); x.stroke(); x.fillText((100 * v).toFixed(0) + "%", 10, Y(v) + 4); }
+    for (const k of K) x.fillText(k.indenters, X(k.indenters) - 3, H - 14);
+    x.fillText("训练用的压头种类", W - 108, H - 2);
+    for (const [key, col, lab] of [["per_session", "#007567", "按 session"], ["per_hold", "#8d99ae", "单次保持"]]) { x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 2; x.beginPath(); K.forEach((k, i) => (i ? x.lineTo(X(k.indenters), Y(k[key])) : x.moveTo(X(k.indenters), Y(k[key])))); x.stroke();
+      for (const k of K) { x.beginPath(); x.arc(X(k.indenters), Y(k[key]), 3.5, 0, 7); x.fill(); x.fillText(pct(k[key]), X(k.indenters) - 14, Y(k[key]) + (key === "per_session" ? -9 : 17)); }
+      x.fillText(lab, X(10.2), Y(K[4][key]) + 4); } }
+}
+
+// ---------- colours
+const RAMP = [[241, 245, 243], [242, 192, 120], [196, 97, 45], [90, 26, 10]];
+function sinkColor(y, shade = 1) {            // y: height change in mm (negative = pressed in)
+  let r, g, b;
+  if (y > 0.8) { const k = Math.min(1, (y - 0.8) / 7); r = 241 + (42 - 241) * k; g = 245 + (111 - 245) * k; b = 243 + (151 - 243) * k; }
+  else { const s = Math.min(1, Math.max(0, -y / 20)) * 3, i = Math.min(2, Math.floor(s)), k = s - i; r = RAMP[i][0] + (RAMP[i + 1][0] - RAMP[i][0]) * k; g = RAMP[i][1] + (RAMP[i + 1][1] - RAMP[i][1]) * k; b = RAMP[i][2] + (RAMP[i + 1][2] - RAMP[i][2]) * k; }
+  return `rgb(${(r * shade) | 0},${(g * shade) | 0},${(b * shade) | 0})`;
+}
+function errColor(e) { const k = Math.min(1, Math.abs(e) / 10); return e > 0 ? `rgb(${(245 - 50 * k) | 0},${(245 - 170 * k) | 0},${(245 - 190 * k) | 0})` : `rgb(${(245 - 205 * k) | 0},${(245 - 135 * k) | 0},${(245 - 95 * k) | 0})`; }
+
+// ---------- data access
+function grid(block, i) {                     // Float32Array of one map, NaN where unknown
+  const { nu, nv, n, q } = cur.meta, N = nu * nv, off = cur.meta.blocks.indexOf(block) * n * N + i * N, a = new Float32Array(N);
+  for (let k = 0; k < N; k++) { const v = cur.bin[off + k]; a[k] = v === -128 ? NaN : v * q; }
+  return a;
+}
+function source(i) { const { nu, nv, n } = cur.meta, N = nu * nv, off = 4 * n * N + i * N; return cur.bin.subarray(off, off + N); }
+
+function fit(c, hCss) { const r = devicePixelRatio || 1, w = c.clientWidth, h = hCss || c.clientHeight; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } const x = c.getContext("2d"); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
+
+// ---------- 3D surface (painter's algorithm on a 2D canvas)
+function surface(c, Z, mask, marks) {
+  const [x, W, H] = fit(c); x.clearRect(0, 0, W, H);
+  const { nu, nv, cell } = cur.meta, zex = +$("zex").value, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), se = Math.sin(cam.el), ce = Math.cos(cam.el);
+  const sc = Math.min(W / 235, H / 225), ox = W / 2, oy = H / 2 + 8 * sc;
+  const P = (u, v, z) => { const a = u * cy - v * sy, b = u * sy + v * cy; return [ox + a * sc, oy - (b * se + z * zex * ce) * sc, b]; };
+  const pts = new Array(nu * nv);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const z = Z[j * nu + i]; pts[j * nu + i] = isNaN(z) ? null : P((i + 0.5) * cell - nu * cell / 2, (j + 0.5) * cell - nv * cell / 2, z); }
+  const quads = [];
+  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu - 1; i++) {
+    const a = pts[j * nu + i], b = pts[j * nu + i + 1], d = pts[(j + 1) * nu + i + 1], e = pts[(j + 1) * nu + i];
+    if (!a || !b || !d || !e) continue;
+    const z = (Z[j * nu + i] + Z[j * nu + i + 1] + Z[(j + 1) * nu + i + 1] + Z[(j + 1) * nu + i]) / 4;
+    const gx = (Z[j * nu + i + 1] - Z[j * nu + i]) / cell, gy = (Z[(j + 1) * nu + i] - Z[j * nu + i]) / cell;
+    const sh = Math.min(1.08, Math.max(0.62, 0.96 + 0.55 * zex * (gx * 0.6 + gy * 0.5)));
+    quads.push([(a[2] + d[2]) / 2, a, b, d, e, z, sh, mask && mask[j * nu + i] === 2]);
+  }
+  quads.sort((p, q) => q[0] - p[0]);
+  x.lineWidth = 0.5;
+  for (const [, a, b, d, e, z, sh, wr] of quads) {
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(d[0], d[1]); x.lineTo(e[0], e[1]); x.closePath();
+    x.fillStyle = sinkColor(z, sh); x.fill(); x.strokeStyle = wr ? "rgba(24,52,49,.55)" : "rgba(24,52,49,.10)"; x.stroke();
+  }
+  if ($("mark").checked) for (const [u, v, col, kind] of marks) {
+    if (u == null) continue;
+    const p0 = P(u, v, 0), p1 = P(u, v, 14 / zex + 6);
+    x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(p1[0], p1[1]); x.stroke();
+    x.beginPath(); x.arc(p1[0], p1[1], 4, 0, 7); if (kind) { x.fillStyle = col; x.fill(); } else { x.stroke(); }
+  }
+}
+
+// ---------- top views
+function topView(c, A, kind, marks, src) {
+  const { nu, nv, cell } = cur.meta, w0 = c.clientWidth, [x, W, H] = fit(c, (w0 * nv) / nu); c.style.height = H + "px";
+  const cw = W / nu, ch = H / nv;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const v = A[j * nu + i]; x.fillStyle = isNaN(v) ? "#d5dbd8" : kind === "err" ? errColor(v) : sinkColor(v); x.fillRect(i * cw, H - (j + 1) * ch, cw + 0.6, ch + 0.6); }
+  if (src) { x.strokeStyle = "rgba(20,30,28,.8)"; x.lineWidth = 1; x.beginPath();
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { if (src[j * nu + i] !== 2) continue; const X = i * cw, Y = H - (j + 1) * ch;
+      if (i === 0 || src[j * nu + i - 1] !== 2) { x.moveTo(X, Y); x.lineTo(X, Y + ch); } if (i === nu - 1 || src[j * nu + i + 1] !== 2) { x.moveTo(X + cw, Y); x.lineTo(X + cw, Y + ch); }
+      if (j === 0 || src[(j - 1) * nu + i] !== 2) { x.moveTo(X, Y + ch); x.lineTo(X + cw, Y + ch); } if (j === nv - 1 || src[(j + 1) * nu + i] !== 2) { x.moveTo(X, Y); x.lineTo(X + cw, Y); } }
+    x.stroke(); }
+  if ($("mark").checked) for (const [u, v, col, kind2] of marks) {
+    if (u == null) continue; const X = (u / cell + nu / 2) * cw, Y = H - (v / cell + nv / 2) * ch; x.strokeStyle = col; x.lineWidth = 2; x.beginPath();
+    if (kind2) { x.moveTo(X - 6, Y); x.lineTo(X + 6, Y); x.moveTo(X, Y - 6); x.lineTo(X, Y + 6); } else x.arc(X, Y, 6, 0, 7);
+    x.stroke(); }
+}
+function cutView(L, Pm) {
+  const { nu, nv, cell, uv } = cur.meta, [x, W, H] = fit($("cut")); x.clearRect(0, 0, W, H);
+  const j = Math.min(nv - 1, Math.max(0, Math.round(uv[1] / cell + nv / 2 - 0.5))), X = (i) => 34 + ((i + 0.5) / nu) * (W - 44), Y = (v) => 12 + ((6 - v) / 32) * (H - 30);
+  x.strokeStyle = "#dce6e1"; x.fillStyle = "#637a76"; x.font = "11px system-ui"; x.lineWidth = 1;
+  for (const v of [0, -10, -20]) { x.beginPath(); x.moveTo(34, Y(v)); x.lineTo(W - 10, Y(v)); x.stroke(); x.fillText(v, 8, Y(v) + 4); }
+  x.fillText("u = −64 mm", 34, H - 3); x.fillText("+64 mm", W - 50, H - 3);
+  for (const [A, col, lw] of [[L, "#183431", 2.2], [Pm, "#007567", 1.8]]) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); let on = false;
+    for (let i = 0; i < nu; i++) { const v = A[j * nu + i]; if (isNaN(v)) { on = false; continue; } if (on) x.lineTo(X(i), Y(v)); else x.moveTo(X(i), Y(v)); on = true; } x.stroke(); }
+}
+function adcView(R) {
+  const mx = Math.max(300, ...cur.meta.R.map((r) => Math.max(...r)));
+  $("adc").innerHTML = R.map((v) => { const k = Math.min(1, Math.max(0, v / mx)); return `<div style="background:rgba(0,117,103,${0.06 + 0.9 * k});color:${k > 0.5 ? "#fff" : "#183431"}">${v}</div>`; }).join("");
+}
+
+// ---------- time traces
+function trace(c, series, ymax, unit) {
+  const m = cur.meta, [x, W, H] = fit(c), T = m.t[m.n - 1], X = (t) => 36 + (t / T) * (W - 46), Y = (v) => H - 16 - (v / ymax) * (H - 26);
+  x.clearRect(0, 0, W, H); x.fillStyle = "#eef3f0";
+  for (let i = 0, s = -1; i <= m.n; i++) { const h = i < m.n && m.hold[i]; if (h && s < 0) s = i; if (!h && s >= 0) { x.fillRect(X(m.t[s]), 6, X(m.t[i - 1]) - X(m.t[s]), H - 22); s = -1; } }
+  x.strokeStyle = "#dce6e1"; x.fillStyle = "#637a76"; x.font = "11px system-ui"; x.lineWidth = 1;
+  for (let v = 0; v <= ymax; v += ymax / 2) { x.beginPath(); x.moveTo(36, Y(v)); x.lineTo(W - 10, Y(v)); x.stroke(); x.fillText(v + (v === ymax ? " " + unit : ""), 4, Y(v) + 4); }
+  for (const [a, col, lw] of series) { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); let on = false;
+    for (let i = 0; i < m.n; i++) { const v = a[i]; if (v == null) { on = false; continue; } if (on) x.lineTo(X(m.t[i]), Y(Math.max(-1, v))); else x.moveTo(X(m.t[i]), Y(Math.max(-1, v))); on = true; } x.stroke(); }
+  x.strokeStyle = "#c4612d"; x.lineWidth = 1.5; x.beginPath(); x.moveTo(X(m.t[frame]), 4); x.lineTo(X(m.t[frame]), H - 14); x.stroke();
+  c._X0 = 36; c._W = W - 46;
+}
+
+// ---------- one frame
+function render() {
+  if (!cur) return; const m = cur.meta, i = frame;
+  const L = grid("label", i), Pm = grid(mode, i), src = source(i), N = L.length, E = new Float32Array(N), Pk = new Float32Array(N);
+  for (let k = 0; k < N; k++) { E[k] = isNaN(L[k]) ? NaN : Pm[k] - L[k]; Pk[k] = src[k] === 0 ? NaN : Pm[k]; }
+  const tru = [m.uv[0], m.uv[1], "#c4612d", 1], prd = mode !== "known" && m.dep_pred[i] > 1 ? [m.u[i], m.v[i], "#2a6f97", 0] : [null];
+  surface($("s3p"), Pk, null, [tru, prd]); surface($("s3l"), L, src, [tru]);
+  topView($("mp"), Pk, "sink", [tru, prd]); topView($("ml"), L, "sink", [tru], src); topView($("me"), E, "err", []);
+  cutView(L, Pk); adcView(m.R[i]);
+  const Fp = m.F_pred[i], pe = prd[0] == null ? null : Math.hypot(m.u[i] - m.uv[0], m.v[i] - m.uv[1]);
+  const cell = (n, a, b, u) => `<div><span>${n}</span><b>${a} ${u}</b><span>${b}</span></div>`;
+  $("values").innerHTML = cell("载荷 · 实测", f1(m.F[i]), `预测 <em>${f1(Fp)}</em> N`, "N") + 
+    cell("压入量 · 行程", f1(m.dep[i]), `预测 <em>${f1(m.dep_pred[i])}</em> mm`, "mm") +
+    cell("本帧形变误差", f1(m.err[mode][i], 2), "有标签格子的平均", "mm") + cell("位置误差", mode === "known" ? "给定" : f1(pe), mode === "known" ? "此条件下位置已知" : "估计中心到真实中心", mode === "known" ? "" : "mm");
+  const ymF = Math.ceil(Math.max(10, ...m.F.filter((v) => v != null)) / 10) * 10;
+  trace($("trace"), [[m.F, "#183431", 1.6], [m.F_pred, "#007567", 1.1]], ymF, "N");
+  trace($("trace2"), [[m.dep, "#183431", 1.6], [m.dep_pred, "#007567", 1.1]], 30, "mm");
+  $("scrub").value = i; $("time").textContent = `${f1(m.t[i])} / ${f1(m.t[m.n - 1])} s`;
+  $("frame").textContent = `第 ${i + 1} / ${m.n} 帧 · 第 ${m.pid[i] || "–"} 次按压${m.hold[i] ? " · 保持" : ""}`;
+}
+function estimate() {
+  if (!cur) return; const m = cur.meta, s = m.summary, k = s[mode];
+  if (!k) { $("estimate").textContent = "这个 session 没有该条件的结果"; return; }
+  const top = Object.entries(m.weights).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([i, w]) => `${i} ${(100 * w).toFixed(0)}%`).join("、");
+  $("estimate").textContent = `本 session：压头下方 ${f1(k.under, 2)} mm · 凹陷 ${f1(k.dent, 2)} mm · 外围 ${f1(k.outer, 2)} mm · 压入深度 ${f1(s.dep_err, 2)} mm · 力 ${f1(s.force, 2)} N` +
+    (mode === "known" ? "" : ` · 中心距离 ${f1(s.centre)} mm`) + (mode === "blind" ? ` · 判断的压头：${top}（实际 ${m.indenter}）` : "");
+}
+
+async function load(name) {
+  playing = false; $("play").disabled = true; $("play").textContent = "▶ 播放"; $("status").textContent = "载入 " + name + " …";
+  try {
+    const [meta, buf] = await Promise.all([fetch(`data/${name}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }), fetch(`data/${name}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+    cur = { meta, bin: new Int8Array(buf) }; $("scrub").max = meta.n - 1;
+    let best = 0; for (let i = 0; i < meta.n; i++) if (meta.hold[i] && (meta.dep[i] || 0) > (meta.dep[best] || 0)) best = i; frame = best;
+    $("range").textContent = `海绵 ${meta.sponge} · 压头 ${meta.indenter}（${meta.indenter_text}）· 位置 ${meta.position} · ${meta.n} 帧，约 3 帧/秒`;
+    $("play").disabled = false; $("status").textContent = ""; estimate(); render();
+  } catch (e) { $("status").textContent = `载入 ${name} 失败（${e.message}）。请用 serve.py 打开本页，不要直接双击 index.html。`; }
+}
+
+let last = 0, acc = 0;
+function tick(ts) {
+  if (playing && cur) { const m = cur.meta; acc += ((ts - last) / 1000) * +$("speed").value; let t = m.t[frame] + acc, i = frame; while (i < m.n - 1 && m.t[i + 1] <= t) i++;
+    if (i !== frame) { acc = t - m.t[i]; frame = i; render(); } if (frame >= m.n - 1) { playing = false; $("play").textContent = "▶ 播放"; } }
+  last = ts; requestAnimationFrame(tick);
+}
+
+function seek(c, e) { if (!cur) return; const m = cur.meta, r = c.getBoundingClientRect(), t = Math.min(1, Math.max(0, (e.clientX - r.left - c._X0) / c._W)) * m.t[m.n - 1]; let i = 0; while (i < m.n - 1 && m.t[i + 1] <= t) i++; frame = i; acc = 0; render(); }
+function drag(c) { let d = null;
+  c.addEventListener("pointerdown", (e) => { d = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); });
+  c.addEventListener("pointermove", (e) => { if (!d) return; cam.yaw += (e.clientX - d[0]) * 0.008; cam.el = Math.min(1.5708, Math.max(0.05, cam.el + (e.clientY - d[1]) * 0.006)); d = [e.clientX, e.clientY]; render(); });
+  c.addEventListener("pointerup", () => (d = null)); c.addEventListener("pointercancel", () => (d = null)); }
+
+async function main() {
+  try { [stats, sessions, material] = await Promise.all(["stats.json", "sessions.json", "material.json"].map((u) => fetch(u).then((r) => r.json()))); }
+  catch (e) { $("status").textContent = "读不到数据。请在本页所在目录运行 python3 serve.py，不要直接双击 index.html。"; return; }
+  drawStats(); drawMaterial();
+  $("mtest").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; mtest = b.dataset.t; [...$("mtest").children].forEach((x) => x.classList.toggle("active", x === b)); drawMaterial(); };
+  $("session").innerHTML = sessions.map((s) => `<option value="${s.session}">${s.session} · ${s.indenter_text}</option>`).join("");
+  $("split").onclick = (e) => { const t = e.target.dataset.t; if (!t) return; split = t; [...$("split").children].forEach((b) => b.classList.toggle("active", b === e.target)); drawStats(); };
+  $("protocol").onclick = (e) => { const t = e.target.dataset.m; if (!t) return; mode = t; [...$("protocol").children].forEach((b) => b.classList.toggle("active", b === e.target)); estimate(); render(); };
+  $("session").onchange = (e) => load(e.target.value);
+  $("play").onclick = () => { if (!cur) return; if (frame >= cur.meta.n - 1) frame = 0; playing = !playing; acc = 0; $("play").textContent = playing ? "❚❚ 暂停" : "▶ 播放"; };
+  $("scrub").oninput = (e) => { frame = +e.target.value; acc = 0; render(); };
+  $("zex").oninput = (e) => { $("zexv").textContent = e.target.value + "×"; render(); };
+  $("mark").onchange = render;
+  $("home").onclick = () => { cam = { yaw: -0.6, el: 0.75 }; render(); }; $("top").onclick = () => { cam = { yaw: 0, el: 1.5708 }; render(); }; $("side").onclick = () => { cam = { yaw: 0, el: 0.12 }; render(); };
+  for (const id of ["trace", "trace2"]) $(id).onclick = (e) => seek($(id), e);
+  drag($("s3p")); drag($("s3l")); addEventListener("resize", () => { render(); drawMaterial(); });
+  addEventListener("keydown", (e) => { if (!cur || e.target.tagName === "SELECT") return; if (e.key === "ArrowRight") { frame = Math.min(cur.meta.n - 1, frame + 1); render(); } if (e.key === "ArrowLeft") { frame = Math.max(0, frame - 1); render(); } if (e.key === " ") { e.preventDefault(); $("play").click(); } });
+  requestAnimationFrame(tick);
+  if (sessions.length) load(sessions[0].session);
+}
+main();
+</script>
+</body>
+</html>

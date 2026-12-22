@@ -26,15 +26,16 @@ ONLY = arg("--only"); ONLY = ONLY.split(",") if ONLY else None
 np.seterr(all="ignore")
 MEASURED, WRITTEN, JOINED = 1, 2, 3
 K = 20
-FILM = (-6.5, -8.7)       # film centre in the sponge frame, mm (indenter position of the two gap-center sessions)
+FILM = (-3.1, -4.9)       # film centre in the sponge frame, mm (nominal film origin mapped into the sponge frame, mean of A and B; see tune.py)
 DBIN = np.arange(0, 26.0, 1.0)   # depth bins of the template, mm
 
 # ---------------------------------------------------------------- data
 p = np.load(PRED)
-names = sorted(os.path.basename(f)[:-4] for f in glob.glob(f"{WORK}/deform_labels/*.npz"))
+LABELS = arg("--labels", "deform_labels")                     # folder of label files inside --work
+names = sorted(os.path.basename(f)[:-4] for f in glob.glob(f"{WORK}/{LABELS}/*.npz"))
 S = {}
 for s in names:
-    z = np.load(f"{WORK}/deform_labels/{s}.npz"); fr = z["frames"]
+    z = np.load(f"{WORK}/{LABELS}/{s}.npz"); fr = z["frames"]
     G, NU, NV, HU, HV = z["grid"]; NU, NV = int(NU), int(NV)
     Y = z["Y"].astype(np.float32)
     good = np.isfinite(Y).mean(0) > 0.9
@@ -136,6 +137,7 @@ def draw(T, u, v, dep):                    # maps for frames with indenter at (u
 # ---------------------------------------------------------------- models
 et = lambda: ExtraTreesRegressor(n_estimators=60, min_samples_leaf=4, max_features=0.5, n_jobs=8, random_state=0)
 gb = lambda: HistGradientBoostingRegressor(max_iter=150, learning_rate=0.08, max_depth=4, l2_regularization=1.0, random_state=0)
+gbd = lambda: HistGradientBoostingRegressor(max_iter=400, learning_rate=0.05, max_depth=6, l2_regularization=1.0, min_samples_leaf=40, random_state=0)   # force, depth
 
 def train_rows(qs, drop, step):
     ms = []
@@ -153,9 +155,9 @@ def fit(cfg, qs, drop=None):
     Xt = np.vstack([X_of(q, hist, *f)[m] for f in fl for q, m in zip(qs, ms)])
     rep = lambda key: np.hstack([S[q][key][m] for q, m in zip(qs, ms)] * len(fl))
     F = rep("F"); okF = np.isfinite(F)
-    mF = gb().fit(Xt[okF], F[okF])
+    mF = gbd().fit(Xt[okF], F[okF])
     if par:
-        dep = rep("depc"); mD = gb().fit(Xt, dep)
+        dep = rep("depc"); mD = gbd().fit(Xt, dep)
         con = dep > 1.0                                                   # the position is only defined while in contact
         U = np.hstack([np.full(m.sum(), flipuv(S[q]["uv"], *f)[0]) for f in fl for q, m in zip(qs, ms)])
         V = np.hstack([np.full(m.sum(), flipuv(S[q]["uv"], *f)[1]) for f in fl for q, m in zip(qs, ms)])

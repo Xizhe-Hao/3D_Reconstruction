@@ -65,6 +65,18 @@ def prep(s):
     L = SIZE[s.split("_")[0]][1] / cell                          # sponge partly outside the map: put the centre where the full length gives it
     if h < L - 3 and (big[0].any() or big[-1].any()):
         sh = (L - h) / 2 * (-1 if big[0].any() else 1) * np.sign(ey[1]); cx += sh * ey[0]; cy += sh * ey[1]
+    # refine: the sponge top has a known size, so slide a rectangle of that size over the outline and keep the best overlap.
+    # This is not thrown off by things that merge with the outline at one end, nor by a sponge partly outside the map.
+    if "--no-refine" not in sys.argv:
+        from scipy.optimize import minimize
+        Wc, Lc = SIZE[s.split("_")[0]][0] / cell, SIZE[s.split("_")[0]][1] / cell; gy, gx = np.mgrid[:big.shape[0], :big.shape[1]]
+        def miss(q):
+            t_ = np.deg2rad(q[2]); u_ = (gx - q[0]) * np.cos(t_) + (gy - q[1]) * np.sin(t_); v_ = -(gx - q[0]) * np.sin(t_) + (gy - q[1]) * np.cos(t_)
+            r_ = (np.abs(u_) <= Wc / 2) & (np.abs(v_) <= Lc / 2); return 1 - (r_ & big).sum() / max((r_ | big).sum(), 1)
+        best = min((minimize(miss, q0, method="Nelder-Mead", options=dict(initial_simplex=np.array(q0) + np.array([[0, 0, 0], [3, 0, 0], [0, 3, 0], [0, 0, 4]]),
+                             xatol=0.05, fatol=1e-4, maxiter=400)) for q0 in ([cx, cy, a], [cx, cy, 10.0], [np.argwhere(big)[:, 1].mean(), np.argwhere(big)[:, 0].mean(), 10.0])),
+                   key=lambda r_: r_.fun)
+        if best.fun < miss([cx, cy, a]): cx, cy, a = float(best.x[0]), float(best.x[1]), float((best.x[2] + 90) % 180 - 90)
     # the waiting indenter shows in H0 in some sessions: there the unpressed surface is taken from the sponge around it
     bad = big & ~sp
     _, (jy, jx) = ndimage.distance_transform_edt(~(big & sp), return_indices=True)
@@ -166,6 +178,8 @@ if __name__ == "__main__":
               f"({job[2][0]:.1f},{job[2][1]:.1f}) {g['from'].split()[0]} iou {g['where']['iou']:.2f}, u,v ({ic[0]:.0f},{ic[1]:.0f}) | deepest {np.nanmax(S[s]['dep']):.1f} mm | "
               f"cells measured {fq[0]:.2f} written {fq[1]:.3f} joined {fq[2]:.3f}", flush=True)
     print(f"labels done {time.time()-t0:.0f}s", flush=True)
+    json.dump({s: S[s]["geo"] for s in names}, open(f"{WORK}/deform_geometry.json", "w"), indent=1)
+    if "--labels-only" in sys.argv: sys.exit()
     ind = {s: s.split("_")[1] for s in names}; spg = {s: s.split("_")[0] for s in names}
     for d in S.values(): d["lab"] = np.isfinite(d["dep"]); d["ev"] = d["lab"] & (d["pid"] > 0)
 
