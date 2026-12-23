@@ -36,7 +36,10 @@ geo = json.load(open(f"{I.WORK}/deform_results.json"))["geometry"]
 size = lambda b: "{:.0f} × {:.0f} mm".format(*np.median([geo[s]["sponge_size"] for s in geo if s[0] == b], 0))
 spec = dict(A=size("A"), B=size("B"), sessions=len(I.names), frames=int(sum(I.S[s]["lab"].sum() for s in I.names)),
             holds=json.load(open(f"{I.WORK}/material.json"))["holds"], grid=f"{I.G:.0f} mm · {I.NU} × {I.NV}")
-json.dump(dict(conditions={t: v["mean"] for t, v in CR.items()}, others=others, spec=spec), open(f"{OUT}/stats.json", "w"))
+fk = json.load(open(f"{I.WORK}/force_known.json"))["mean"] if os.path.isfile(f"{I.WORK}/force_known.json") else None      # force_known.py
+ph = json.load(open(f"{I.WORK}/physics_depth.json")) if os.path.isfile(f"{I.WORK}/physics_depth.json") else None            # physics_depth.py
+if ph: ph = dict(mean=ph["mean"], params={b: np.round(np.median([v["k"] + [v["tau"]] for s, v in ph["params"].items() if s[0] == b], 0), 3).tolist() for b in "AB"})
+json.dump(dict(conditions={t: v["mean"] for t, v in CR.items()}, others=others, spec=spec, force_known=fk, physics=ph), open(f"{OUT}/stats.json", "w"))
 shutil.copy(f"{I.WORK}/material.json", f"{OUT}/material.json")
 shutil.copy(f"{HERE}/page_template.html", f"{OUT}/index.html"); shutil.copy(f"{HERE}/page_serve.py", f"{OUT}/serve.py")
 if "--stats-only" in sys.argv: print("wrote statistics and page"); sys.exit()

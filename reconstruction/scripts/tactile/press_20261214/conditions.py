@@ -35,6 +35,7 @@ def fold(train, tests):
         maps = dict(known=I.draw(Ts, tu, tv, p["dep"]) if Ts is not None else None, posed=I.draw(Ts, p["u"], p["v"], p["dep"]) if Ts is not None else None,
                     blind=I.draw(Tmix, p["u"], p["v"], p["dep"]))
         out[s] = dict(F=p["F"], dep=p["dep"], u=p["u"], v=p["v"], cls=cls, weights=dict(zip(clf.classes_, w.tolist())), maps=maps, generic=p["map"])
+        out[s]["templates"] = dict(same=Ts, mix=Tmix)                              # kept so the maps can be redrawn with another depth
     return out
 
 lo3 = lambda M: np.nanpercentile(M, 3, axis=1)

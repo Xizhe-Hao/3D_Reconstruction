@@ -102,6 +102,14 @@ td:first-child { font-weight: 600; } .notes p { margin: 6px 0; } .notes b { colo
         <p><b>各列</b>：压头准确率是按帧判断对压头种类的比例；中心距离是估计的压头中心到真实中心的距离，"10 mm 内"是该距离小于 10 mm 的帧所占比例；压入深度是估计的压头底面深度的误差。后面几列是形变图的平均绝对误差，按格子所在区域分开统计：<b>压头下方</b>（相机看不到、由压头几何写入的格子）、<b>凹陷</b>（相机实测且下陷超过 2 mm）、<b>外围</b>（相机实测且下陷不到 2 mm）、<b>过渡带</b>（前两者之间插值的格子）、<b>全图</b>（所有有标签的格子）。力是与 Mark-10 载荷相比的误差，三种条件下相同。</p>
         <p><b>方法</b>：这里只保留效果最好的一条路线。薄膜当前读数加上过去约 6 秒的变化作为输入；训练时把薄膜和形变图一起左右、上下翻转来扩充数据；模型先估计压头中心和压入深度，再用"模板"画出形变图。模板是训练数据里围绕压头的平均形变随深度的变化。所有数值都来自没参与训练的 session，按 session 等权平均，只统计按压过程中的帧。</p>
       </div>
+      <div class="line" style="margin-top:18px"><h3>力已知时 · 压头自带力传感器 · mm</h3><span id="fkinfo"></span></div>
+      <div class="scroll"><table id="fktable"></table></div>
+      <div class="notes">
+        <p><b>为什么单列一张表</b>：这套设备的压头装在 Mark-10 测力计上，力可以直接读到，不必由薄膜估计。这时薄膜只负责判断压在哪、是哪种压头，压入深度改由<b>材料模型</b>从力算出来。上面的主表是"只有薄膜"的情况，适用于没有力传感器的场合。</p>
+        <p><b>材料模型</b>是一个带松弛的接触模型：力 = k₀ × 深度 + kᵥ ×（深度 − 松弛状态），松弛状态以时间常数 τ 跟随深度。它按海绵和压头分别用训练 session 拟合，然后根据到当前时刻为止的力逐帧解出深度，能处理加载和卸载时力不同的滞后现象。模型形式来自仓库 foam-web-04 标签下的 tactile4/foam/physics.py。<span id="phinfo"></span></p>
+        <p><b>怎么读</b>：每种条件两行，上一行只用薄膜，下一行加上已知的力；两行来自同一批留出的 session（60 个 session 分 10 组轮流留出），所以"只用薄膜"的数字和主表略有出入。力已知后深度误差大幅下降，剩下的误差主要来自位置估不准。</p>
+        <p><b>没有采用的仿真</b>：同一分支里的三维 MPM 求解器也接进来试过，用它代替模板计算压头周围的表面形变，在 9 个回放 session 上没有超过模板（薄膜外的凹陷 2.76 对 2.70 mm，外围 1.47 对 1.09 mm），所以没有用在这里。它的价值在相机看不到的侧壁和内部。</p>
+      </div>
       <details><summary>对照：不用模板直接回归、不用传感器、理论上限</summary>
         <div class="scroll"><table id="others"></table></div>
         <p><b>直接回归</b>是另一条路线：不估位置和深度，直接从读数预测整张形变图（先把形变图压缩成 20 个主成分）。它在相机看得到的凹陷区略好，但压头下方更差，所以主表没有采用。<b>不用传感器</b>是始终输出训练数据的平均形变图。<b>上限</b>是把真实的位置和深度直接交给模板，表示这条路线在定位和深度完全准确时能达到的水平。</p>
@@ -201,6 +209,15 @@ function drawStats() {
   const o = stats.others[split] || {}, rows = [["direct", "直接回归形变图"], ["mean", "不用传感器：平均形变图"], ["oracle", "上限：模板 + 真实位置和深度"], ["oracle_same", "上限：再用该压头的专属模板"]];
   $("others").innerHTML = "<tr><th>对照</th><th>压头下方 MAE</th><th>凹陷 MAE</th><th>过渡带 MAE</th><th>力 MAE · N</th></tr>" +
     rows.filter(([k]) => o[k]).map(([k, n]) => `<tr><td>${n}</td><td>${f1(o[k].written, 2)}</td><td>${f1(o[k].measured_dent, 2)}</td><td>${f1(o[k].joined, 2)}</td><td>${f1(o[k].force, 2)}</td></tr>`).join("");
+  const fk = stats.force_known, ph = stats.physics;
+  if (fk) {
+    let g = "<tr><th>条件</th><th>力从哪来</th><th>压入深度 MAE</th>" + MCOLS.map(([, n]) => `<th>${n}</th>`).join("") + "<th>力 MAE · N</th></tr>";
+    for (const [c, n] of CONDS) for (const [src, lab] of [["film", "薄膜估计"], ["force", "直接测得"]])
+      g += `<tr class="${src === "force" ? "focus" : ""}"><td>${src === "film" ? n : ""}</td><td style="text-align:right">${lab}</td><td>${f1(src === "film" ? fk.dep_film : fk.dep_force, 2)}</td>` +
+        MCOLS.map(([k]) => `<td>${f1(fk[src][c][k], 2)}</td>`).join("") + `<td>${src === "film" ? f1(stats.conditions.newsession.force, 2) : "0"}</td></tr>`;
+    $("fktable").innerHTML = g; $("fkinfo").textContent = `新 session · ${fk.sessions} 个 · 中心距离 ${f1(fk.centre, 2)} mm（位置仍由薄膜估计）`;
+  }
+  if (ph) $("phinfo").textContent = ` 拟合结果（中位数）：海绵 A 的 k₀ = ${f1(ph.params.A[0], 2)} N/mm、kᵥ = ${f1(ph.params.A[2], 2)} N/mm、τ = ${f1(ph.params.A[3])} s；海绵 B 的 k₀ = ${f1(ph.params.B[0], 2)} N/mm、kᵥ = ${f1(ph.params.B[2], 2)} N/mm、τ = ${f1(ph.params.B[3])} s。用真实的力驱动时深度误差 ${f1(ph.mean.physics_true_force, 2)} mm，用薄膜估计的力驱动时 ${f1(ph.mean.physics_film_force, 2)} mm，薄膜直接回归深度是 ${f1(ph.mean.direct, 2)} mm。`;
   const s = stats.spec;
   $("specs").innerHTML = [["海绵 A 顶面", s.A], ["海绵 B 顶面", s.B], ["session", s.sessions], ["带标签的帧", s.frames.toLocaleString()], ["保持", s.holds], ["形变网格", s.grid]].map(([n, v]) => `<span>${n}<b>${v}</b></span>`).join("");
   $("counts").textContent = "4×4 Velostat 薄膜 · 11 种压头 · 四台 D405 提供形变标签";
